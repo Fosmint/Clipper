@@ -142,7 +142,13 @@ class ClipperViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setCropRegion(region: CropRegion) {\n        _formState.update { it.copy(cropRegion = region.normalized()) }\n    }\n\n    fun setWebcamCorner(corner: WebcamCorner) {
-        _formState.update { it.copy(webcamCorner = corner) }
+        val region = when (corner) {
+            WebcamCorner.TOP_LEFT -> CropRegion(x = 0.02f, y = 0.02f)
+            WebcamCorner.TOP_RIGHT -> CropRegion(x = 0.68f, y = 0.02f)
+            WebcamCorner.BOTTOM_LEFT -> CropRegion(x = 0.02f, y = 0.65f)
+            WebcamCorner.BOTTOM_RIGHT -> CropRegion(x = 0.68f, y = 0.65f)
+        }
+        _formState.update { it.copy(webcamCorner = corner, cropRegion = region) }
         viewModelScope.launch {
             app.settingsRepository.saveDefaultFrameSettings(_formState.value.frameMode, corner)
         }
