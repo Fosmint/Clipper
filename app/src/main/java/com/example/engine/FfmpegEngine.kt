@@ -1,7 +1,7 @@
 package com.example.engine
 
 import android.content.Context
-import com.example.data.ClipRequest
+import com.example.data.ClipRequest\nimport com.example.data.CropRegion
 import com.example.data.FrameLayoutMode
 import com.example.data.WebcamCorner
 import com.example.logging.AppLogger
@@ -186,12 +186,8 @@ class FfmpegEngine(private val appContext: Context) {
             FrameLayoutMode.WEBCAM_TOP_GAMEPLAY_BOTTOM -> {
                 val camH = request.renderProfile.webcamHeight
                 val gameH = request.renderProfile.gameplayHeight
-                val camCrop = when (request.webcamCorner) {
-                    WebcamCorner.TOP_LEFT -> "crop=iw*0.32:ih*0.35:0:0"
-                    WebcamCorner.TOP_RIGHT -> "crop=iw*0.32:ih*0.35:iw*0.68:0"
-                    WebcamCorner.BOTTOM_LEFT -> "crop=iw*0.32:ih*0.35:0:ih*0.65"
-                    WebcamCorner.BOTTOM_RIGHT -> "crop=iw*0.32:ih*0.35:iw*0.68:ih*0.65"
-                }
+                val region = request.cropRegion.normalized()
+                val camCrop = "crop=trunc(iw*${region.width}/2)*2:trunc(ih*${region.height}/2)*2:trunc(iw*${region.x}/2)*2:trunc(ih*${region.y}/2)*2"
                 "[0:v]split=2[v_cam][v_game];" +
                     "[v_cam]$camCrop,scale=$w:$camH:force_original_aspect_ratio=increase,crop=$w:$camH,setsar=1[top];" +
                     "[v_game]scale=$w:$gameH:force_original_aspect_ratio=increase,crop=$w:$gameH,setsar=1[bottom];" +
