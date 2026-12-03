@@ -1,0 +1,94 @@
+<resources>
+    <string name="app_name">Клиппер</string>
+    <string name="badge_mvp">MVP</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_clipper">Нарезка</string>
+    <string name="nav_clips">Клипы</string>
+    <string name="nav_settings">Настройки</string>
+    <string name="nav_logs">Логи</string>
+
+    <!-- Clipper / Cut Screen -->
+    <string name="source_tab_url">Стримы / Ссылка</string>
+    <string name="source_tab_local">Локальный файл</string>
+    <string name="source_url_label">Ссылка на стрим или видео</string>
+    <string name="source_url_placeholder">https://twitch.tv/videos/... или youtube.com/...</string>
+    <string name="source_supported_hint">Поддержка: Twitch VOD, YouTube, VK Видео, Kick</string>
+    <string name="action_paste">Вставить</string>
+    <string name="action_clear">Очистить</string>
+    <string name="local_file_pick">Выбрать видео из галереи</string>
+    <string name="local_file_change">Сменить видео</string>
+    <string name="local_file_empty_hint">Поддерживаются MP4, MKV, MOV, WebM через системный Photo Picker</string>
+
+    <string name="section_timecode">Отрезок видео</string>
+    <string name="timecode_start">Начало</string>
+    <string name="timecode_end">Конец</string>
+    <string name="timecode_hint">MM:SS или сек</string>
+    <string name="timecode_duration_fmt">Длительность клипа: %1$s</string>
+    <string name="timecode_error_invalid">Укажите корректные таймкоды (конец должен быть больше начала)</string>
+    <string name="timecode_error_too_long">Рекомендуется не более 10 минут для мобильного рендера</string>
+
+    <string name="section_frame">Кадр (9:16)</string>
+    <string name="frame_mode_center">По центру (9:16)</string>
+    <string name="frame_mode_webcam">Вебка + геймплей</string>
+    <string name="webcam_corner_label">Расположение веб-камеры на стриме</string>
+    <string name="corner_top_left">Верх-Лево</string>
+    <string name="corner_top_right">Верх-Право</string>
+    <string name="corner_bottom_left">Низ-Лево</string>
+    <string name="corner_bottom_right">Низ-Право</string>
+    <string name="frame_preview_webcam_ratio">Вебка 35%</string>
+    <string name="frame_preview_gameplay_ratio">Геймплей 65%</string>
+    <string name="frame_preview_center_desc">Стандартный вертикальный кроп 9:16 по центру кадра</string>
+
+    <string name="action_create_clip">Сделать клип</string>
+    <string name="action_cancel_job">Отменить</string>
+    <string name="action_open_clip">Открыть клип</string>
+    <string name="job_progress_title">Обработка клипа</string>
+    <string name="job_completed_title">Клип сохранён в галерею</string>
+    <string name="job_failed_title">Ошибка обработки</string>
+
+    <!-- Clips Screen -->
+    <string name="clips_title">Готовые клипы</string>
+    <string name="clips_folder_hint">Movies/MobileClipper</string>
+    <string name="clips_empty_title">Пока нет готовых клипов</string>
+    <string name="clips_empty_subtitle">Нарежьте первый вертикальный ролик 9:16 из стрима или локального видео на вкладке «Нарезка».</string>
+    <string name="clips_empty_action">Перейти к нарезке</string>
+    <string name="action_refresh">Обновить</string>
+    <string name="action_share">Поделиться</string>
+    <string name="action_delete">Удалить</string>
+    <string name="action_close">Закрыть</string>
+    <string name="delete_confirm_title">Удалить клип?</string>
+    <string name="delete_confirm_message">Ролик «%1$s» будет удалён из галереи Movies/MobileClipper.</string>
+    <string name="action_cancel">Отмена</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">Настройки</string>
+    <string name="settings_engines_title">Движки обработки</string>
+    <string name="settings_ytdlp_label">yt-dlp (скачивание)</string>
+    <string name="settings_ffmpeg_label">FFmpeg (рендер 9:16)</string>
+    <string name="action_update_ytdlp">Обновить yt-dlp</string>
+    <string name="action_updating_ytdlp">Обновление yt-dlp…</string>
+    <string name="action_reinit_engines">Переинициализировать</string>
+    <string name="settings_groq_title">Groq API (для Этапа 2)</string>
+    <string name="settings_groq_subtitle">Ключ хранится локально в DataStore и понадобится для автосубтитров Whisper и заголовков.</string>
+    <string name="settings_groq_key_label">Groq API Key</string>
+    <string name="settings_groq_key_placeholder">gsk_...</string>
+    <string name="action_save_key">Сохранить ключ</string>
+    <string name="settings_key_saved">Ключ сохранён</string>
+    <string name="settings_render_title">Профиль рендера FFmpeg</string>
+    <string name="settings_render_subtitle">Баланс чёткости и скорости кодирования на процессоре смартфона.</string>
+
+    <!-- Logs Screen -->
+    <string name="logs_title">Логи и отладка</string>
+    <string name="action_copy_all">Скопировать всё</string>
+    <string name="action_clear_logs">Очистить</string>
+    <string name="logs_copied_toast">Логи скопированы в буфер обмена</string>
+    <string name="logs_crash_banner_title">Последний перехваченный краш</string>
+    <string name="logs_crash_clear">Скрыть краш</string>
+    <string name="logs_empty">Логи пока пусты. Запустите нарезку или обновление yt-dlp.</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_name">Обработка клипов</string>
+    <string name="notif_channel_desc">Отображает прогресс скачивания и рендера вертикальных клипов</string>
+    <string name="notif_title_running">Клиппер: создание клипа</string>
+</resources>

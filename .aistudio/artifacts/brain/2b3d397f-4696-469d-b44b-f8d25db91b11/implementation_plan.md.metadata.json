@@ -1,0 +1,6 @@
+{
+  "summary":  "Архитектурный и UX-план Этапа 1 (MVP) мобильного Android-приложения «Клиппер» на Kotlin + Jetpack Compose с тёмно-коралловым интерфейсом, yt-dlp/FFmpeg в Foreground Service, плеером Media3 ExoPlayer, экраном логов/крашей и CI-конфигурацией GitHub Actions.",
+  "updatedAt":  "2026-12-03T22:26:45.288502796Z",
+  "requestFeedback":  true,
+  "userFacing":  true
+}

@@ -1,0 +1,202 @@
+package com.example.engine
+
+import android.content.Context
+import com.example.data.ClipRequest
+import com.example.data.FrameLayoutMode
+import com.example.data.WebcamCorner
+import com.example.logging.AppLogger
+import com.example.logging.LogTag
+import java.io.BufferedReader
+import java.io.File
+import java.io.InputStreamReader
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicReference
+
+class FfmpegEngine(private val appContext: Context) {
+
+    private val activeProcess = AtomicReference<Process?>(null)
+    private val timeRegex = Regex("""time=(\d{2}):(\d{2}):(\d{2}(?:\.\d+)?)""")
+
+    private fun locateFfmpegBinary(): File {
+        val nativeLibDir = File(appContext.applicationInfo.nativeLibraryDir)
+        val candidates = listOf(
+            File(nativeLibDir, "libffmpeg.so"),
+            File(appContext.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/bin/ffmpeg"),
+            File(appContext.filesDir, "youtubedl-android/packages/ffmpeg/usr/bin/ffmpeg")
+        )
+        return candidates.firstOrNull { it.exists() && it.canExecute() }
+            ?: candidates.firstOrNull { it.exists() }
+            ?: throw IllegalStateException(
+                "Бинарник FFmpeg не найден. Проверьте nativeLibraryDir (${nativeLibDir.absolutePath}) и инициализацию."
+            )
+    }
+
+    private fun buildLibraryPath(): String {
+        val dirs = listOf(
+            appContext.applicationInfo.nativeLibraryDir,
+            File(appContext.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/lib").absolutePath,
+            File(appContext.noBackupFilesDir, "youtubedl-android/packages/python/usr/lib").absolutePath,
+            File(appContext.filesDir, "youtubedl-android/packages/ffmpeg/usr/lib").absolutePath,
+            System.getenv("LD_LIBRARY_PATH").orEmpty()
+        ).filter { it.isNotBlank() && (it == System.getenv("LD_LIBRARY_PATH") || File(it).exists()) }
+        return dirs.distinct().joinToString(":")
+    }
+
+    fun probeVersion(): String? {
+        return runCatching {
+            val binary = locateFfmpegBinary()
+            val pb = ProcessBuilder(binary.absolutePath, "-version").apply {
+                redirectErrorStream(true)
+                environment()["LD_LIBRARY_PATH"] = buildLibraryPath()
+            }
+            val process = pb.start()
+            val firstLine = BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
+                reader.readLine()
+            }
+            process.waitFor()
+            firstLine
+                ?.removePrefix("ffmpeg version ")
+                ?.substringBefore(" Copyright")
+                ?.trim()
+                ?.take(32)
+        }.onFailure { err ->
+            AppLogger.w(LogTag.FFMPEG, "Не удалось получить версию FFmpeg: ${err.message}")
+        }.getOrNull()
+    }
+
+    fun renderClip(
+        inputFile: File,
+        outputFile: File,
+        request: ClipRequest,
+        trimInput: Boolean,
+        onProgress: (Float, String) -> Unit
+    ) {
+        val binary = locateFfmpegBinary()
+        val profile = request.renderProfile
+        val filterGraph = buildFilterComplex(request)
+        val expectedDuration = request.durationSec.coerceAtLeast(1.0)
+
+        val args = mutableListOf<String>().apply {
+            add(binary.absolutePath)
+            add("-y")
+            add("-hide_banner")
+            if (trimInput) {
+                add("-ss")
+                add(String.format(Locale.US, "%.2f", request.startSec))
+            }
+            add("-i")
+            add(inputFile.absolutePath)
+            if (trimInput) {
+                add("-t")
+                add(String.format(Locale.US, "%.2f", expectedDuration))
+            }
+            add("-filter_complex")
+            add(filterGraph)
+            add("-map")
+            add("[vout]")
+            add("-map")
+            add("0:a?")
+            add("-c:v")
+            add("libx264")
+            add("-preset")
+            add(profile.preset)
+            add("-crf")
+            add(profile.crf.toString())
+            add("-pix_fmt")
+            add("yuv420p")
+            add("-r")
+            add(profile.fps.toString())
+            add("-c:a")
+            add("aac")
+            add("-b:a")
+            add("128k")
+            add("-movflags")
+            add("+faststart")
+            add(outputFile.absolutePath)
+        }
+
+        AppLogger.i(LogTag.FFMPEG, "Запуск рендера: ${args.joinToString(" ")}")
+
+        val pb = ProcessBuilder(args).apply {
+            redirectErrorStream(true)
+            environment()["LD_LIBRARY_PATH"] = buildLibraryPath()
+        }
+
+        val process = pb.start()
+        activeProcess.set(process)
+
+        val lastLines = ArrayDeque<String>(12)
+        try {
+            BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
+                var line = reader.readLine()
+                while (line != null) {
+                    val trimmed = line.trim()
+                    if (trimmed.isNotEmpty()) {
+                        if (lastLines.size >= 12) lastLines.removeFirst()
+                        lastLines.addLast(trimmed)
+                        AppLogger.d(LogTag.FFMPEG, trimmed)
+
+                        val match = timeRegex.find(trimmed)
+                        if (match != null) {
+                            val h = match.groupValues[1].toDoubleOrNull() ?: 0.0
+                            val m = match.groupValues[2].toDoubleOrNull() ?: 0.0
+                            val s = match.groupValues[3].toDoubleOrNull() ?: 0.0
+                            val currentSec = h * 3600.0 + m * 60.0 + s
+                            val pct = (currentSec / expectedDuration).toFloat().coerceIn(0f, 0.99f)
+                            onProgress(pct, "Рендер ${(pct * 100).toInt()}% (${profile.width}×${profile.height})")
+                        }
+                    }
+                    line = reader.readLine()
+                }
+            }
+
+            val exitCode = process.waitFor()
+            AppLogger.i(LogTag.FFMPEG, "FFmpeg завершился с кодом $exitCode")
+            if (exitCode != 0) {
+                val tail = lastLines.takeLast(4).joinToString(" | ")
+                throw IllegalStateException("FFmpeg завершился с ошибкой (код $exitCode): $tail")
+            }
+            if (!outputFile.exists() || outputFile.length() == 0L) {
+                throw IllegalStateException("FFmpeg не создал выходной MP4 файл")
+            }
+        } finally {
+            activeProcess.compareAndSet(process, null)
+        }
+    }
+
+    fun cancel() {
+        activeProcess.getAndSet(null)?.let { proc ->
+            runCatching {
+                proc.destroyForcibly()
+                AppLogger.w(LogTag.FFMPEG, "Процесс FFmpeg принудительно остановлен пользователем")
+            }
+        }
+    }
+
+    private fun buildFilterComplex(request: ClipRequest): String {
+        val w = request.renderProfile.width
+        val h = request.renderProfile.height
+        val fps = request.renderProfile.fps
+
+        return when (request.frameMode) {
+            FrameLayoutMode.CENTER_9_16 -> {
+                "[0:v]scale=$w:$h:force_original_aspect_ratio=increase,crop=$w:$h,fps=$fps,setsar=1[vout]"
+            }
+
+            FrameLayoutMode.WEBCAM_TOP_GAMEPLAY_BOTTOM -> {
+                val camH = request.renderProfile.webcamHeight
+                val gameH = request.renderProfile.gameplayHeight
+                val camCrop = when (request.webcamCorner) {
+                    WebcamCorner.TOP_LEFT -> "crop=iw*0.32:ih*0.35:0:0"
+                    WebcamCorner.TOP_RIGHT -> "crop=iw*0.32:ih*0.35:iw*0.68:0"
+                    WebcamCorner.BOTTOM_LEFT -> "crop=iw*0.32:ih*0.35:0:ih*0.65"
+                    WebcamCorner.BOTTOM_RIGHT -> "crop=iw*0.32:ih*0.35:iw*0.68:ih*0.65"
+                }
+                "[0:v]split=2[v_cam][v_game];" +
+                    "[v_cam]$camCrop,scale=$w:$camH:force_original_aspect_ratio=increase,crop=$w:$camH,setsar=1[top];" +
+                    "[v_game]scale=$w:$gameH:force_original_aspect_ratio=increase,crop=$w:$gameH,setsar=1[bottom];" +
+                    "[top][bottom]vstack=inputs=2,fps=$fps,setsar=1[vout]"
+            }
+        }
+    }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Клиппер",
+  "description": "Мобильный видеокомбайн для нарезки и вертикальной компоновки (9:16) клипов из стримов и локальных видео",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
