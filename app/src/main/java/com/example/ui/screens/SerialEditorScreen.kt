@@ -353,7 +353,7 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
                         Text(if (isPlaying) "Пауза" else "Воспроизвести", color = ClipperColors.Coral)
                     }
                     Spacer(Modifier.weight(1f))
-                    Text("${formatEditorTime(previewPosition)} / ${formatEditorTime(state.durationSec)}", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                    Text("${formatEditorTime((previewPosition - state.startSec).coerceAtLeast(0f))} / ${formatEditorTime((state.endSec - state.startSec).coerceAtLeast(0f))}", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
                 }
                 Slider(
                     value = previewPosition.coerceIn(state.startSec, state.endSec.coerceAtLeast(state.startSec + 0.01f)),
