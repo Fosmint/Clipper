@@ -120,25 +120,27 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
         }
     }
     LaunchedEffect(mainPlayer, footagePlayer, state.isExporting) {
+        val activeMainPlayer = mainPlayer ?: return@LaunchedEffect
+        val activeFootagePlayer = footagePlayer
         if (state.isExporting) {
-            mainPlayer?.pause()
-            footagePlayer?.pause()
+            activeMainPlayer.pause()
+            activeFootagePlayer?.pause()
         }
-        while (mainPlayer != null) {
-            val mainPosition = mainPlayer.currentPosition
+        while (true) {
+            val mainPosition = activeMainPlayer.currentPosition
             previewPosition = (mainPosition / 1000f).coerceIn(0f, state.durationSec)
-            isPlaying = mainPlayer.isPlaying
+            isPlaying = activeMainPlayer.isPlaying
 
-            val footageDuration = footagePlayer?.duration ?: 0L
-            if (footageDuration > 0L) {
-                if (mainPlayer.isPlaying) {
+            val footageDuration = activeFootagePlayer?.duration ?: 0L
+            if (footageDuration > 0L && activeFootagePlayer != null) {
+                if (activeMainPlayer.isPlaying) {
                     val expectedFootagePosition = mainPosition % footageDuration
-                    if (kotlin.math.abs(footagePlayer.currentPosition - expectedFootagePosition) > 350L) {
-                        footagePlayer.seekTo(expectedFootagePosition)
+                    if (kotlin.math.abs(activeFootagePlayer.currentPosition - expectedFootagePosition) > 350L) {
+                        activeFootagePlayer.seekTo(expectedFootagePosition)
                     }
-                    if (!footagePlayer.isPlaying) footagePlayer.play()
-                } else if (footagePlayer.isPlaying) {
-                    footagePlayer.pause()
+                    if (!activeFootagePlayer.isPlaying) activeFootagePlayer.play()
+                } else if (activeFootagePlayer.isPlaying) {
+                    activeFootagePlayer.pause()
                 }
             }
             delay(200)
