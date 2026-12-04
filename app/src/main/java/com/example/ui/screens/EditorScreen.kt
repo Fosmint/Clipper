@@ -154,9 +154,10 @@ fun EditorScreen(viewModel: EditorViewModel) {
                             style = MaterialTheme.typography.labelSmall
                         )
                     }
-                    TextButton(onClick = {
-                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-                    }) {
+                    TextButton(
+                        onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
+                        enabled = !state.isExporting
+                    ) {
                         Text("Заменить", color = ClipperColors.Coral)
                     }
                 }
@@ -204,7 +205,7 @@ fun EditorScreen(viewModel: EditorViewModel) {
             ClipperCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.Icon(
-                        imageVector = Icons.Rounded.MovieEdit,
+                        imageVector = Icons.Rounded.Edit,
                         contentDescription = null,
                         tint = ClipperColors.Coral
                     )
