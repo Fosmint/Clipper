@@ -154,7 +154,11 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setSeriesTopRatio(value: Float) {
-        _uiState.update { it.copy(seriesTopRatio = value.coerceIn(0.10f, 0.90f)) }
+        _uiState.update { it.copy(seriesTopRatio = value.coerceIn(0.05f, 0.95f)) }
+    }
+
+    fun adjustSeriesTopRatio(delta: Float) {
+        _uiState.update { it.copy(seriesTopRatio = (it.seriesTopRatio + delta).coerceIn(0.05f, 0.95f)) }
     }
 
     fun clearFootage() {
