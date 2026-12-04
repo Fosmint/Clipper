@@ -57,6 +57,12 @@ data class EditorUiState(
     val footageName: String = "",
     val footageDurationSec: Float = 0f,
     val seriesTopRatio: Float = 0.5f,
+    val seriesLayoutMode: String = "SPLIT",
+    val footageWidth: Int = 1080,
+    val footageHeight: Int = 1920,
+    val overlayWidthFraction: Float = 0.36f,
+    val overlayCenterX: Float = 0.5f,
+    val overlayCenterY: Float = 0.78f,
     val startSec: Float = 0f,
     val endSec: Float = 0f,
     val text: String = "",
@@ -129,20 +135,25 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val retriever = MediaMetadataRetriever()
-                val duration = try {
+                val metadata = try {
                     retriever.setDataSource(app, uri)
-                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                        ?.toLongOrNull()?.div(1000f) ?: 0f
+                    val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.div(1000f) ?: 0f
+                    val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 1080
+                    val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 1920
+                    val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+                    if (rotation == 90 || rotation == 270) Triple(duration, height, width) else Triple(duration, width, height)
                 } finally {
                     runCatching { retriever.release() }
                 }
-                if (duration <= 0f) throw IllegalStateException("Не удалось определить длительность футажа")
+                if (metadata.first <= 0f) throw IllegalStateException("Не удалось определить длительность футажа")
                 val name = resolveDisplayName(uri)
                 _uiState.update {
                     it.copy(
                         footageUri = uri.toString(),
                         footageName = name,
-                        footageDurationSec = duration,
+                        footageDurationSec = metadata.first,
+                        footageWidth = metadata.second.coerceAtLeast(2),
+                        footageHeight = metadata.third.coerceAtLeast(2),
                         status = "Футаж добавлен: $name"
                     )
                 }
@@ -150,6 +161,23 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 AppLogger.e(LogTag.APP, "Не удалось открыть футаж", t)
                 _uiState.update { it.copy(status = "Не удалось открыть футаж: ${t.message ?: "ошибка файла"}") }
             }
+        }
+    }
+
+    fun setSeriesLayoutMode(value: String) {
+        _uiState.update { it.copy(seriesLayoutMode = if (value == "OVERLAY") "OVERLAY" else "SPLIT") }
+    }
+
+    fun transformFootageOverlay(scale: Float, deltaX: Float, deltaY: Float) {
+        _uiState.update { current ->
+            val width = (current.overlayWidthFraction * scale).coerceIn(0.16f, 0.82f)
+            val aspect = current.footageWidth.toFloat() / current.footageHeight.toFloat()
+            val height = (width / aspect.coerceIn(0.25f, 4f)).coerceAtMost(0.9f)
+            current.copy(
+                overlayWidthFraction = width,
+                overlayCenterX = (current.overlayCenterX + deltaX).coerceIn(width / 2f, 1f - width / 2f),
+                overlayCenterY = (current.overlayCenterY + deltaY).coerceIn(height / 2f, 1f - height / 2f)
+            )
         }
     }
 
@@ -162,7 +190,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun clearFootage() {
-        _uiState.update { it.copy(footageUri = "", footageName = "", footageDurationSec = 0f) }
+        _uiState.update { it.copy(footageUri = "", footageName = "", footageDurationSec = 0f, footageWidth = 1080, footageHeight = 1920) }
     }
 
     fun setStartSec(value: Float) {
@@ -277,6 +305,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                         startSec = state.startSec.toDouble(),
                         endSec = state.endSec.toDouble(),
                         topRatio = state.seriesTopRatio.toDouble(),
+                        layoutMode = state.seriesLayoutMode,
+                        overlayWidthFraction = state.overlayWidthFraction.toDouble(),
+                        overlayCenterX = state.overlayCenterX.toDouble(),
+                        overlayCenterY = state.overlayCenterY.toDouble(),
                         onProgress = progressCallback
                     )
                 } else {
