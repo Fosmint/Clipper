@@ -154,6 +154,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                         footageDurationSec = metadata.first,
                         footageWidth = metadata.second.coerceAtLeast(2),
                         footageHeight = metadata.third.coerceAtLeast(2),
+                        overlayWidthFraction = minOf(0.36f, (metadata.second.toFloat() / metadata.third.toFloat()) * 0.9f).coerceIn(0.16f, 0.82f),
                         status = "Футаж добавлен: $name"
                     )
                 }
@@ -170,9 +171,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun transformFootageOverlay(scale: Float, deltaX: Float, deltaY: Float) {
         _uiState.update { current ->
-            val width = (current.overlayWidthFraction * scale).coerceIn(0.16f, 0.82f)
-            val aspect = current.footageWidth.toFloat() / current.footageHeight.toFloat()
-            val height = (width / aspect.coerceIn(0.25f, 4f)).coerceAtMost(0.9f)
+            val aspect = (current.footageWidth.toFloat() / current.footageHeight.toFloat()).coerceIn(0.25f, 4f)
+            val maxWidth = (aspect * 0.9f).coerceAtMost(0.82f)
+            val width = (current.overlayWidthFraction * scale).coerceIn(0.16f.coerceAtMost(maxWidth), maxWidth)
+            val height = (width / aspect).coerceAtMost(0.9f)
             current.copy(
                 overlayWidthFraction = width,
                 overlayCenterX = (current.overlayCenterX + deltaX).coerceIn(width / 2f, 1f - width / 2f),
