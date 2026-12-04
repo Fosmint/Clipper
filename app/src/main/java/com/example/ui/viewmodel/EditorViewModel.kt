@@ -26,6 +26,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -167,6 +169,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 app.contentResolver.openInputStream(Uri.parse(state.videoUri))?.use { input ->
                     inputFile.outputStream().use { output -> input.copyTo(output, 64 * 1024) }
                 } ?: throw IllegalStateException("Не удалось прочитать исходное видео")
+                currentCoroutineContext().ensureActive()
 
                 val overlayFile = if (state.text.isNotBlank()) {
                     _uiState.update { it.copy(progress = 0.08f, status = "Подготовка надписи…") }
@@ -175,6 +178,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                     null
                 }
 
+                currentCoroutineContext().ensureActive()
                 val outputFile = File(workDir, "edited_video.mp4")
                 _uiState.update { it.copy(progress = 0.12f, status = "Рендер видео…") }
                 app.engineManager.ffmpegEngine.renderEditorVideo(
@@ -189,6 +193,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 }
 
+                currentCoroutineContext().ensureActive()
                 _uiState.update { it.copy(progress = 0.94f, status = "Сохранение в галерею…") }
                 val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
                 val savedName = "Clipper_Edit_$timestamp.mp4"
@@ -202,6 +207,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.update { it.copy(isExporting = false, progress = 0f, status = "Обработка отменена") }
                 throw cancelled
             } catch (t: Throwable) {
+                if (exportJob?.isCancelled == true || t is CancellationException) {
+                    _uiState.update { it.copy(isExporting = false, progress = 0f, status = "Обработка отменена") }
+                    return@launch
+                }
                 AppLogger.e(LogTag.APP, "Ошибка экспорта из мини-редактора", t)
                 _uiState.update {
                     it.copy(isExporting = false, progress = 0f, status = "Ошибка: ${t.message ?: "не удалось обработать видео"}")
@@ -214,8 +223,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun cancelExport() {
         if (!_uiState.value.isExporting) return
-        app.engineManager.ffmpegEngine.cancel()
         exportJob?.cancel()
+        app.engineManager.ffmpegEngine.cancel()
     }
 
     private fun resolveDisplayName(uri: Uri): String {
