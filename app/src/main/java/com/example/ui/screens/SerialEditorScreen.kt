@@ -190,12 +190,12 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
                 ) {
                     Column(Modifier.fillMaxSize()) {
                         AndroidView(
-                            factory = { LayoutInflater.from(it).inflate(R.layout.editor_player_view, null, false) as PlayerView },
+                            factory = { LayoutInflater.from(it).inflate(R.layout.series_player_view, null, false) as PlayerView },
                             update = { it.player = mainPlayer },
                             modifier = Modifier.weight(1f).fillMaxWidth()
                         )
                         AndroidView(
-                            factory = { LayoutInflater.from(it).inflate(R.layout.editor_player_view, null, false) as PlayerView },
+                            factory = { LayoutInflater.from(it).inflate(R.layout.series_player_view, null, false) as PlayerView },
                             update = { it.player = footagePlayer },
                             modifier = Modifier.weight(1f).fillMaxWidth()
                         )
