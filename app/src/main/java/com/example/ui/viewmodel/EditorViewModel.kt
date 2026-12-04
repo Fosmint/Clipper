@@ -263,8 +263,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             typeface = Typeface.create(state.font.systemFamily, Typeface.BOLD)
             color = state.textColor.argb
         }
-        val maxTextWidth = (width * 0.90f).toInt().coerceAtLeast(1)
         val text = state.text.trim()
+        val maxAllowedTextWidth = (width * 0.90f).toInt().coerceAtLeast(1)
+        val measuredTextWidth = text.lines().maxOfOrNull { textPaint.measureText(it) }?.toInt() ?: 1
+        val maxTextWidth = measuredTextWidth.coerceIn(1, maxAllowedTextWidth)
         val layout = StaticLayout.Builder.obtain(text, 0, text.length, textPaint, maxTextWidth)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
             .setIncludePad(false)
