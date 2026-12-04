@@ -7,6 +7,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -119,14 +120,30 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
         }
     }
     LaunchedEffect(mainPlayer, footagePlayer, state.isExporting) {
+        val activeMainPlayer = mainPlayer ?: return@LaunchedEffect
+        val activeFootagePlayer = footagePlayer
         if (state.isExporting) {
-            mainPlayer?.pause()
-            footagePlayer?.pause()
+            activeMainPlayer.pause()
+            activeFootagePlayer?.pause()
         }
-        while (mainPlayer != null) {
-            previewPosition = (mainPlayer.currentPosition / 1000f).coerceIn(0f, state.durationSec)
-            isPlaying = mainPlayer.isPlaying
-            delay(150)
+        while (true) {
+            val mainPosition = activeMainPlayer.currentPosition
+            previewPosition = (mainPosition / 1000f).coerceIn(0f, state.durationSec)
+            isPlaying = activeMainPlayer.isPlaying
+
+            val footageDuration = activeFootagePlayer?.duration ?: 0L
+            if (footageDuration > 0L && activeFootagePlayer != null) {
+                if (activeMainPlayer.isPlaying) {
+                    val expectedFootagePosition = mainPosition % footageDuration
+                    if (kotlin.math.abs(activeFootagePlayer.currentPosition - expectedFootagePosition) > 350L) {
+                        activeFootagePlayer.seekTo(expectedFootagePosition)
+                    }
+                    if (!activeFootagePlayer.isPlaying) activeFootagePlayer.play()
+                } else if (activeFootagePlayer.isPlaying) {
+                    activeFootagePlayer.pause()
+                }
+            }
+            delay(200)
         }
     }
 
@@ -199,6 +216,11 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
                 Box(
                     modifier = Modifier.fillMaxWidth().aspectRatio(9f / 16f)
                         .clip(RoundedCornerShape(12.dp)).background(Color.Black)
+                        .pointerInput(state.seriesTopRatio) {
+                            detectTransformGestures { _, _, zoom, _ ->
+                                if (zoom != 1f) viewModel.setSeriesTopRatio(state.seriesTopRatio * zoom)
+                            }
+                        }
                 ) {
                     Column(Modifier.fillMaxSize()) {
                         AndroidView(
@@ -276,8 +298,8 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
                     enabled = !state.isExporting
                 )
                 Text("Размер верхнего видео: ${(state.seriesTopRatio * 100).toInt()}% · нижнего: ${((1f - state.seriesTopRatio) * 100).toInt()}%", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
-                Slider(value = state.seriesTopRatio, onValueChange = viewModel::setSeriesTopRatio, valueRange = 0.30f..0.70f, enabled = !state.isExporting)
-                Text("Измени пропорции сериала и футажа ползунком.", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                Slider(value = state.seriesTopRatio, onValueChange = viewModel::setSeriesTopRatio, valueRange = 0.10f..0.90f, enabled = !state.isExporting)
+                Text("Можно двигать ползунок или сводить/разводить два пальца прямо на предпросмотре.", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
                 Text("Начало: ${formatEditorTime(state.startSec)}", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
                 Slider(value = state.startSec, onValueChange = viewModel::setStartSec, valueRange = 0f..(state.durationSec - 1f).coerceAtLeast(0.01f), enabled = !state.isExporting)
                 Text("Конец: ${formatEditorTime(state.endSec)}", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)

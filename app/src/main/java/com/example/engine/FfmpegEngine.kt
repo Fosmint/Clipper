@@ -280,7 +280,7 @@ class FfmpegEngine(private val appContext: Context) {
         require(startSec >= 0.0 && endSec > startSec) { "Некорректный диапазон обрезки" }
         val binary = locateFfmpegBinary()
         val duration = endSec - startSec
-        val topHeight = ((1920 * topRatio.coerceIn(0.30, 0.70)).toInt() / 2) * 2
+        val topHeight = ((1920 * topRatio.coerceIn(0.10, 0.90)).toInt() / 2) * 2
         val bottomHeight = 1920 - topHeight
         val filter = buildString {
             append("[0:v]scale=1080:$topHeight:force_original_aspect_ratio=increase,crop=1080:$topHeight,setsar=1[top];")
