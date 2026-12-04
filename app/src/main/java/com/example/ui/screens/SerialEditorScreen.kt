@@ -261,16 +261,7 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
                         )
                     }
                     if (state.text.isNotBlank()) {
-                        BoxWithConstraints(
-                            modifier = Modifier.fillMaxSize().pointerInput(state.videoUri) {
-                                detectDragGestures { change, dragAmount ->
-                                    change.consume()
-                                    if (size.width > 0 && size.height > 0) {
-                                        viewModel.moveTextBy(dragAmount.x / size.width, dragAmount.y / size.height)
-                                    }
-                                }
-                            }
-                        ) {
+                        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                             Text(
                                 text = state.text,
                                 color = Color(state.textColor.argb),
@@ -278,7 +269,15 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center,
                                 maxLines = 4,
-                                modifier = Modifier.layout { measurable, constraints ->
+                                modifier = Modifier.pointerInput(state.videoUri, maxWidth, maxHeight) {
+                                    detectDragGestures { change, dragAmount ->
+                                        change.consume()
+                                        viewModel.moveTextBy(
+                                            dragAmount.x / maxWidth.toPx().coerceAtLeast(1f),
+                                            dragAmount.y / maxHeight.toPx().coerceAtLeast(1f)
+                                        )
+                                    }
+                                }.layout { measurable, constraints ->
                                     val w = maxWidth.roundToPx()
                                     val h = maxHeight.roundToPx()
                                     val p = measurable.measure(constraints.copy(minWidth = 0, maxWidth = (w * 0.9f).toInt(), minHeight = 0, maxHeight = h))
