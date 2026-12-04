@@ -7,8 +7,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,10 +19,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -29,6 +33,8 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -39,11 +45,17 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -52,15 +64,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
-import coil.request.videoFrameMillis
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
 import com.example.ui.components.ClipperCard
 import com.example.ui.theme.ClipperColors
 import com.example.ui.viewmodel.EditorFont
 import com.example.ui.viewmodel.EditorTextColor
 import com.example.ui.viewmodel.EditorViewModel
+import kotlinx.coroutines.delay
 
 @Composable
 fun EditorScreen(viewModel: EditorViewModel) {
@@ -70,6 +85,33 @@ fun EditorScreen(viewModel: EditorViewModel) {
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         uri?.let(viewModel::onVideoPicked)
+    }
+
+    val player = remember(state.videoUri) {
+        state.videoUri.takeIf { it.isNotBlank() }?.let { videoUri ->
+            ExoPlayer.Builder(context).build().apply {
+                setMediaItem(MediaItem.fromUri(Uri.parse(videoUri)))
+                prepare()
+                playWhenReady = false
+            }
+        }
+    }
+    var previewPosition by remember(player) { mutableStateOf(0f) }
+    var isPlaying by remember(player) { mutableStateOf(false) }
+
+    DisposableEffect(player) {
+        onDispose {
+            player?.release()
+        }
+    }
+
+    LaunchedEffect(player, state.isExporting, state.durationSec) {
+        if (state.isExporting) player?.pause()
+        while (player != null) {
+            previewPosition = (player.currentPosition / 1000f).coerceIn(0f, state.durationSec)
+            isPlaying = player.isPlaying
+            delay(150)
+        }
     }
 
     Column(
@@ -163,11 +205,6 @@ fun EditorScreen(viewModel: EditorViewModel) {
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
-                val previewRequest = ImageRequest.Builder(context)
-                    .data(Uri.parse(state.videoUri))
-                    .videoFrameMillis(500L)
-                    .crossfade(false)
-                    .build()
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -177,26 +214,102 @@ fun EditorScreen(viewModel: EditorViewModel) {
                         .background(Color.Black),
                     contentAlignment = Alignment.Center
                 ) {
-                    AsyncImage(
-                        model = previewRequest,
-                        contentDescription = "Предпросмотр видео",
-                        contentScale = ContentScale.Fit,
+                    AndroidView(
+                        factory = { viewContext ->
+                            PlayerView(viewContext).apply {
+                                useController = false
+                                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                this.player = player
+                            }
+                        },
+                        update = { it.player = player },
                         modifier = Modifier.fillMaxSize()
                     )
+
                     if (state.text.isNotBlank()) {
-                        Text(
-                            text = state.text,
-                            color = Color(state.textColor.argb),
-                            fontSize = (state.textSizeFraction * 360f).sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = editorFontFamily(state.font),
-                            textAlign = TextAlign.Center,
-                            lineHeight = (state.textSizeFraction * 410f).sp,
+                        BoxWithConstraints(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 18.dp)
-                        )
+                                .fillMaxSize()
+                                .pointerInput(state.videoUri) {
+                                    detectDragGestures { change, dragAmount ->
+                                        change.consume()
+                                        if (size.width > 0 && size.height > 0) {
+                                            viewModel.moveTextBy(
+                                                dragAmount.x / size.width.toFloat(),
+                                                dragAmount.y / size.height.toFloat()
+                                            )
+                                        }
+                                    }
+                                }
+                        ) {
+                            Text(
+                                text = state.text,
+                                color = Color(state.textColor.argb),
+                                fontSize = (state.textSizeFraction * 360f).sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = editorFontFamily(state.font),
+                                textAlign = TextAlign.Center,
+                                lineHeight = (state.textSizeFraction * 410f).sp,
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .offset(
+                                        x = maxWidth * (state.textPositionX - 0.45f),
+                                        y = maxHeight * (state.textPositionY - 0.5f)
+                                    )
+                                    .width(maxWidth * 0.9f)
+                            )
+                        }
                     }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    TextButton(
+                        onClick = {
+                            if (player != null) {
+                                if (player.isPlaying) {
+                                    player.pause()
+                                } else {
+                                    if (player.currentPosition >= player.duration && player.duration > 0) {
+                                        player.seekTo(0)
+                                    }
+                                    player.play()
+                                }
+                            }
+                        },
+                        enabled = player != null && !state.isExporting
+                    ) {
+                        androidx.compose.material3.Icon(
+                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            tint = ClipperColors.Coral
+                        )
+                        Text(if (isPlaying) "Пауза" else "Воспроизвести", color = ClipperColors.Coral)
+                    }
+                    Text(
+                        "${formatEditorTime(previewPosition)} / ${formatEditorTime(state.durationSec)}",
+                        color = ClipperColors.TextSecondary,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+                Slider(
+                    value = previewPosition.coerceIn(0f, state.durationSec.coerceAtLeast(0.01f)),
+                    onValueChange = { value ->
+                        previewPosition = value
+                        player?.seekTo((value * 1000f).toLong())
+                    },
+                    valueRange = 0f..state.durationSec.coerceAtLeast(0.01f),
+                    enabled = !state.isExporting && player != null
+                )
+                if (state.text.isNotBlank()) {
+                    Text(
+                        "Перетаскивай надпись прямо по кадру, чтобы выбрать её положение",
+                        color = ClipperColors.TextSecondary,
+                        style = MaterialTheme.typography.labelSmall
+                    )
                 }
             }
         }
@@ -331,10 +444,7 @@ fun EditorScreen(viewModel: EditorViewModel) {
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    "Размер текста",
-                    fontWeight = FontWeight.Medium
-                )
+                Text("Размер текста", fontWeight = FontWeight.Medium)
                 Slider(
                     value = state.textSizeFraction,
                     onValueChange = viewModel::setTextSize,
