@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.net.Uri
+import android.view.LayoutInflater
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -68,8 +69,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.example.R
 import com.example.ui.components.ClipperCard
 import com.example.ui.theme.ClipperColors
 import com.example.ui.viewmodel.EditorFont
@@ -216,9 +217,8 @@ fun EditorScreen(viewModel: EditorViewModel) {
                 ) {
                     AndroidView(
                         factory = { viewContext ->
-                            PlayerView(viewContext).apply {
-                                useController = false
-                                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            (LayoutInflater.from(viewContext)
+                                .inflate(R.layout.editor_player_view, null, false) as PlayerView).apply {
                                 this.player = player
                             }
                         },
