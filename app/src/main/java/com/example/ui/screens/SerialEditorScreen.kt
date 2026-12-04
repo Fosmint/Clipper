@@ -7,7 +7,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -68,7 +69,6 @@ import com.example.R
 import com.example.ui.components.ClipperCard
 import com.example.ui.theme.ClipperColors
 import com.example.ui.viewmodel.EditorViewModel
-import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 @Composable
@@ -95,7 +95,8 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
         state.footageUri.takeIf { it.isNotBlank() }?.let { uri ->
             ExoPlayer.Builder(context).build().apply {
                 setMediaItem(MediaItem.fromUri(Uri.parse(uri)))
-                repeatMode = Player.REPEAT_MODE_ALL
+                repeatMode = Player.REPEAT_MODE_ONE
+                volume = 0f
                 videoScalingMode = androidx.media3.common.C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
                 prepare()
                 playWhenReady = false
@@ -104,46 +105,67 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
     }
     var previewPosition by remember(mainPlayer) { mutableStateOf(0f) }
     var isPlaying by remember(mainPlayer) { mutableStateOf(false) }
+    var mainReady by remember(mainPlayer) { mutableStateOf(mainPlayer?.playbackState == Player.STATE_READY) }
+    var footageReady by remember(footagePlayer) { mutableStateOf(footagePlayer?.playbackState == Player.STATE_READY) }
     var mainPlayerError by remember(mainPlayer) { mutableStateOf<String?>(null) }
-    DisposableEffect(mainPlayer) {
-        val listener = object : Player.Listener {
-            override fun onPlayerError(error: PlaybackException) { mainPlayerError = error.message ?: "Не удалось воспроизвести основное видео" }
-            override fun onRenderedFirstFrame() { mainPlayerError = null }
-        }
-        mainPlayer?.addListener(listener)
-        onDispose { mainPlayer?.removeListener(listener) }
-    }
+    var footagePlayerError by remember(footagePlayer) { mutableStateOf<String?>(null) }
+
     DisposableEffect(mainPlayer, footagePlayer) {
+        val mainListener = object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                mainReady = playbackState == Player.STATE_READY
+            }
+            override fun onIsPlayingChanged(playing: Boolean) {
+                isPlaying = playing
+                val footage = footagePlayer ?: return
+                if (playing) {
+                    val duration = footage.duration
+                    if (duration > 0L) {
+                        val expected = mainPlayer?.currentPosition?.rem(duration) ?: 0L
+                        if (kotlin.math.abs(footage.currentPosition - expected) > 700L) footage.seekTo(expected)
+                    }
+                    footage.play()
+                } else {
+                    footage.pause()
+                }
+            }
+            override fun onPlayerError(error: PlaybackException) {
+                mainPlayerError = error.message ?: "Не удалось воспроизвести сериал"
+                isPlaying = false
+                footagePlayer?.pause()
+            }
+        }
+        val footageListener = object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                footageReady = playbackState == Player.STATE_READY
+            }
+            override fun onPlayerError(error: PlaybackException) {
+                footagePlayerError = error.message ?: "Не удалось воспроизвести футаж"
+                mainPlayer?.pause()
+            }
+        }
+        mainPlayer?.addListener(mainListener)
+        footagePlayer?.addListener(footageListener)
         onDispose {
+            mainPlayer?.removeListener(mainListener)
+            footagePlayer?.removeListener(footageListener)
             mainPlayer?.release()
             footagePlayer?.release()
         }
     }
-    LaunchedEffect(mainPlayer, footagePlayer, state.isExporting) {
-        val activeMainPlayer = mainPlayer ?: return@LaunchedEffect
-        val activeFootagePlayer = footagePlayer
-        if (state.isExporting) {
-            activeMainPlayer.pause()
-            activeFootagePlayer?.pause()
-        }
-        while (true) {
-            val mainPosition = activeMainPlayer.currentPosition
-            previewPosition = (mainPosition / 1000f).coerceIn(0f, state.durationSec)
-            isPlaying = activeMainPlayer.isPlaying
 
-            val footageDuration = activeFootagePlayer?.duration ?: 0L
-            if (footageDuration > 0L && activeFootagePlayer != null) {
-                if (activeMainPlayer.isPlaying) {
-                    val expectedFootagePosition = mainPosition % footageDuration
-                    if (kotlin.math.abs(activeFootagePlayer.currentPosition - expectedFootagePosition) > 350L) {
-                        activeFootagePlayer.seekTo(expectedFootagePosition)
-                    }
-                    if (!activeFootagePlayer.isPlaying) activeFootagePlayer.play()
-                } else if (activeFootagePlayer.isPlaying) {
-                    activeFootagePlayer.pause()
-                }
-            }
-            delay(200)
+    LaunchedEffect(mainPlayer, state.durationSec) {
+        val player = mainPlayer ?: return@LaunchedEffect
+        while (true) {
+            previewPosition = (player.currentPosition / 1000f).coerceIn(0f, state.durationSec)
+            kotlinx.coroutines.delay(100)
+        }
+    }
+
+    LaunchedEffect(state.isExporting) {
+        if (state.isExporting) {
+            mainPlayer?.pause()
+            footagePlayer?.pause()
         }
     }
 
@@ -213,38 +235,33 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
         if (state.hasVideo && state.footageUri.isNotBlank()) {
             ClipperCard {
                 Text("Предпросмотр итогового кадра", fontWeight = FontWeight.SemiBold)
-                Box(
+                BoxWithConstraints(
                     modifier = Modifier.fillMaxWidth().aspectRatio(9f / 16f)
                         .clip(RoundedCornerShape(12.dp)).background(Color.Black)
-                        .pointerInput(state.seriesTopRatio) {
-                            detectTransformGestures { _, _, zoom, _ ->
-                                if (zoom != 1f) viewModel.setSeriesTopRatio(state.seriesTopRatio * zoom)
-                            }
-                        }
                 ) {
+                    val previewHeight = maxHeight
                     Column(Modifier.fillMaxSize()) {
                         AndroidView(
                             factory = { LayoutInflater.from(it).inflate(R.layout.series_player_view, null, false) as PlayerView },
-                            update = { it.player = mainPlayer; it.setKeepContentOnPlayerReset(true); it.setShutterBackgroundColor(android.graphics.Color.TRANSPARENT) },
+                            update = {
+                                it.player = mainPlayer
+                                it.setKeepContentOnPlayerReset(true)
+                                it.setShutterBackgroundColor(android.graphics.Color.BLACK)
+                            },
                             modifier = Modifier.weight(state.seriesTopRatio).fillMaxWidth()
                         )
                         AndroidView(
                             factory = { LayoutInflater.from(it).inflate(R.layout.series_player_view, null, false) as PlayerView },
-                            update = { it.player = footagePlayer; it.setKeepContentOnPlayerReset(true); it.setShutterBackgroundColor(android.graphics.Color.TRANSPARENT) },
+                            update = {
+                                it.player = footagePlayer
+                                it.setKeepContentOnPlayerReset(true)
+                                it.setShutterBackgroundColor(android.graphics.Color.BLACK)
+                            },
                             modifier = Modifier.weight(1f - state.seriesTopRatio).fillMaxWidth()
                         )
                     }
                     if (state.text.isNotBlank()) {
-                        BoxWithConstraints(
-                            modifier = Modifier.fillMaxSize().pointerInput(state.videoUri) {
-                                detectDragGestures { change, dragAmount ->
-                                    change.consume()
-                                    if (size.width > 0 && size.height > 0) {
-                                        viewModel.moveTextBy(dragAmount.x / size.width, dragAmount.y / size.height)
-                                    }
-                                }
-                            }
-                        ) {
+                        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                             Text(
                                 text = state.text,
                                 color = Color(state.textColor.argb),
@@ -252,7 +269,15 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center,
                                 maxLines = 4,
-                                modifier = Modifier.layout { measurable, constraints ->
+                                modifier = Modifier.pointerInput(state.videoUri, maxWidth, maxHeight) {
+                                    detectDragGestures { change, dragAmount ->
+                                        change.consume()
+                                        viewModel.moveTextBy(
+                                            dragAmount.x / maxWidth.toPx().coerceAtLeast(1f),
+                                            dragAmount.y / maxHeight.toPx().coerceAtLeast(1f)
+                                        )
+                                    }
+                                }.layout { measurable, constraints ->
                                     val w = maxWidth.roundToPx()
                                     val h = maxHeight.roundToPx()
                                     val p = measurable.measure(constraints.copy(minWidth = 0, maxWidth = (w * 0.9f).toInt(), minHeight = 0, maxHeight = h))
@@ -263,8 +288,26 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
                             )
                         }
                     }
+                    Box(
+                        modifier = Modifier.align(Alignment.TopCenter)
+                            .offset(y = previewHeight * state.seriesTopRatio - 24.dp)
+                            .fillMaxWidth().height(48.dp)
+                            .pointerInput(previewHeight) {
+                                detectDragGestures { change, dragAmount ->
+                                    change.consume()
+                                    viewModel.adjustSeriesTopRatio(dragAmount.y / previewHeight.toPx().coerceAtLeast(1f))
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(Modifier.fillMaxWidth().height(3.dp).background(ClipperColors.Coral))
+                        Box(Modifier.size(width = 72.dp, height = 8.dp).clip(RoundedCornerShape(50)).background(Color.White))
+                    }
                 }
-                if (mainPlayerError != null) Text("Не удалось показать сериал: $mainPlayerError", color = ClipperColors.Coral, style = MaterialTheme.typography.bodySmall)
+                if (mainPlayerError != null) Text("Ошибка сериала: $mainPlayerError", color = ClipperColors.Coral, style = MaterialTheme.typography.bodySmall)
+                else if (!mainReady) Text("Загружаем сериал…", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                if (footagePlayerError != null) Text("Ошибка футажа: $footagePlayerError", color = ClipperColors.Coral, style = MaterialTheme.typography.bodySmall)
+                else if (!footageReady) Text("Загружаем футаж…", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     TextButton(
                         onClick = {
@@ -273,12 +316,15 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
                                 footagePlayer?.pause()
                             } else {
                                 val footageDuration = footagePlayer?.duration ?: 0L
-                                if (footageDuration > 0L) footagePlayer?.seekTo(mainPlayer?.currentPosition?.rem(footageDuration) ?: 0L)
-                                mainPlayer?.play()
+                                if (footageDuration > 0L) {
+                                    val position = mainPlayer?.currentPosition ?: 0L
+                                    footagePlayer?.seekTo(position % footageDuration)
+                                }
                                 footagePlayer?.play()
+                                mainPlayer?.play()
                             }
                         },
-                        enabled = !state.isExporting
+                        enabled = !state.isExporting && mainReady && footageReady
                     ) {
                         Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = null, tint = ClipperColors.Coral)
                         Text(if (isPlaying) "Пауза" else "Воспроизвести", color = ClipperColors.Coral)
@@ -298,8 +344,8 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
                     enabled = !state.isExporting
                 )
                 Text("Размер верхнего видео: ${(state.seriesTopRatio * 100).toInt()}% · нижнего: ${((1f - state.seriesTopRatio) * 100).toInt()}%", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
-                Slider(value = state.seriesTopRatio, onValueChange = viewModel::setSeriesTopRatio, valueRange = 0.10f..0.90f, enabled = !state.isExporting)
-                Text("Можно двигать ползунок или сводить/разводить два пальца прямо на предпросмотре.", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                Slider(value = state.seriesTopRatio, onValueChange = viewModel::setSeriesTopRatio, valueRange = 0.05f..0.95f, enabled = !state.isExporting)
+                Text("Перетаскивай белую границу между видео пальцем. Можно также использовать ползунок.", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
                 Text("Начало: ${formatEditorTime(state.startSec)}", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
                 Slider(value = state.startSec, onValueChange = viewModel::setStartSec, valueRange = 0f..(state.durationSec - 1f).coerceAtLeast(0.01f), enabled = !state.isExporting)
                 Text("Конец: ${formatEditorTime(state.endSec)}", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
