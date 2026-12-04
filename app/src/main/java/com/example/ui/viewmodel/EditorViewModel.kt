@@ -205,7 +205,11 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun export() {
+    fun export() = startExport(forceSeriesMode = false)
+
+    fun exportSeries() = startExport(forceSeriesMode = true)
+
+    private fun startExport(forceSeriesMode: Boolean) {
         val state = _uiState.value
         if (!state.canExport) return
         if (ClipJobCoordinator.jobState.value is ClipJobState.Running) {
@@ -226,7 +230,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 } ?: throw IllegalStateException("Не удалось прочитать исходное видео")
                 currentCoroutineContext().ensureActive()
 
-                val isSeriesMode = state.footageUri.isNotBlank()
+                val isSeriesMode = forceSeriesMode && state.footageUri.isNotBlank()
                 val overlayFile = if (state.text.isNotBlank()) {
                     _uiState.update { it.copy(progress = 0.08f, status = "Подготовка надписи…") }
                     if (isSeriesMode) {
