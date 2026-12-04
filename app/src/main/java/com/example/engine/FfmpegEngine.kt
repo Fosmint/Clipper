@@ -63,6 +63,7 @@ class FfmpegEngine(private val appContext: Context) {
         }.getOrNull()
     }
 
+    @Synchronized
     fun renderClip(
         inputFile: File,
         outputFile: File,
@@ -163,6 +164,7 @@ class FfmpegEngine(private val appContext: Context) {
         }
     }
 
+    @Synchronized
     fun renderEditorVideo(
         inputFile: File,
         outputFile: File,
