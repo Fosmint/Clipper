@@ -14,10 +14,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCut
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.VideoLibrary
@@ -40,17 +42,20 @@ import com.example.ui.components.ClipperBottomBar
 import com.example.ui.components.ClipperNavItem
 import com.example.ui.screens.ClipsScreen
 import com.example.ui.screens.CutScreen
+import com.example.ui.screens.EditorScreen
 import com.example.ui.screens.LogsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.ClipperColors
 import com.example.ui.theme.ClipperTheme
 import com.example.ui.viewmodel.ClipperViewModel
+import com.example.ui.viewmodel.EditorViewModel
 import com.example.ui.viewmodel.ClipsViewModel
 import com.example.ui.viewmodel.SettingsViewModel
 
 object ClipperRoutes {
     const val CUT = "cut"
     const val CLIPS = "clips"
+    const val EDITOR = "editor"
     const val SETTINGS = "settings"
     const val LOGS = "logs"
 }
@@ -80,6 +85,7 @@ private fun ClipperAppRoot() {
     val clipperViewModel: ClipperViewModel = viewModel()
     val clipsViewModel: ClipsViewModel = viewModel()
     val settingsViewModel: SettingsViewModel = viewModel()
+    val editorViewModel: EditorViewModel = viewModel()
 
     val jobState by ClipJobCoordinator.jobState.collectAsStateWithLifecycle()
     val lastCrash by CrashHandler.lastCrash.collectAsStateWithLifecycle()
@@ -97,6 +103,12 @@ private fun ClipperAppRoot() {
             label = stringResource(R.string.nav_clips),
             icon = Icons.Outlined.VideoLibrary,
             selectedIcon = Icons.Rounded.VideoLibrary
+        ),
+        ClipperNavItem(
+            route = ClipperRoutes.EDITOR,
+            label = "Редактор",
+            icon = Icons.Outlined.Edit,
+            selectedIcon = Icons.Rounded.Edit
         ),
         ClipperNavItem(
             route = ClipperRoutes.SETTINGS,
@@ -164,7 +176,7 @@ private fun ClipperAppRoot() {
                         onNavigateToCut = { navigateToTab(ClipperRoutes.CUT) }
                     )
                 }
-                composable(ClipperRoutes.SETTINGS) {
+                composable(ClipperRoutes.EDITOR) {\n                    EditorScreen(viewModel = editorViewModel)\n                }\n                composable(ClipperRoutes.SETTINGS) {
                     SettingsScreen(viewModel = settingsViewModel)
                 }
                 composable(ClipperRoutes.LOGS) {
