@@ -1,0 +1,278 @@
+package com.example.ui.viewmodel
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.ClipperApplication
+import com.example.data.ClipJobState
+import com.example.logging.AppLogger
+import com.example.logging.LogTag
+import com.example.service.ClipJobCoordinator
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+enum class EditorFont(val label: String, val systemFamily: String) {
+    ROBOTO("Roboto", "sans-serif"),
+    SERIF("Serif", "serif"),
+    CONDENSED("Condensed", "sans-serif-condensed"),
+    MONO("Mono", "monospace")
+}
+
+enum class EditorTextColor(val label: String, val argb: Int) {
+    WHITE("Белый", android.graphics.Color.WHITE),
+    YELLOW("Жёлтый", android.graphics.Color.YELLOW),
+    RED("Красный", android.graphics.Color.RED),
+    BLACK("Чёрный", android.graphics.Color.BLACK)
+}
+
+data class EditorUiState(
+    val videoUri: String = "",
+    val videoName: String = "",
+    val durationSec: Float = 0f,
+    val videoWidth: Int = 1080,
+    val videoHeight: Int = 1920,
+    val startSec: Float = 0f,
+    val endSec: Float = 0f,
+    val text: String = "",
+    val font: EditorFont = EditorFont.ROBOTO,
+    val textColor: EditorTextColor = EditorTextColor.WHITE,
+    val textSizeFraction: Float = 0.07f,
+    val isExporting: Boolean = false,
+    val progress: Float = 0f,
+    val status: String = ""
+) {
+    val hasVideo: Boolean get() = videoUri.isNotBlank() && durationSec > 0f
+    val canExport: Boolean get() = hasVideo && endSec > startSec && !isExporting
+}
+
+class EditorViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application as ClipperApplication
+    private val _uiState = MutableStateFlow(EditorUiState())
+    val uiState: StateFlow<EditorUiState> = _uiState.asStateFlow()
+    private var exportJob: Job? = null
+
+    fun onVideoPicked(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val retriever = MediaMetadataRetriever()
+                val metadata = try {
+                    retriever.setDataSource(app, uri)
+                    val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                        ?.toLongOrNull() ?: 0L
+                    var width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+                        ?.toIntOrNull() ?: 1080
+                    var height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+                        ?.toIntOrNull() ?: 1920
+                    val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
+                        ?.toIntOrNull() ?: 0
+                    if (rotation == 90 || rotation == 270) {
+                        val oldWidth = width
+                        width = height
+                        height = oldWidth
+                    }
+                    Triple(duration, width.coerceAtLeast(2), height.coerceAtLeast(2))
+                } finally {
+                    runCatching { retriever.release() }
+                }
+
+                val durationSec = (metadata.first / 1000f).coerceAtLeast(1f)
+                val displayName = resolveDisplayName(uri)
+                _uiState.update {
+                    it.copy(
+                        videoUri = uri.toString(),
+                        videoName = displayName,
+                        durationSec = durationSec,
+                        videoWidth = metadata.second,
+                        videoHeight = metadata.third,
+                        startSec = 0f,
+                        endSec = minOf(durationSec, 30f),
+                        status = "Видео готово к редактированию",
+                        progress = 0f
+                    )
+                }
+            } catch (t: Throwable) {
+                AppLogger.e(LogTag.APP, "Не удалось открыть видео в мини-редакторе", t)
+                _uiState.update { it.copy(status = "Не удалось прочитать видео: ${t.message ?: "ошибка файла"}") }
+            }
+        }
+    }
+
+    fun setStartSec(value: Float) {
+        _uiState.update { current ->
+            val maxStart = (current.durationSec - 1f).coerceAtLeast(0f)
+            val start = value.coerceIn(0f, maxStart)
+            current.copy(startSec = start, endSec = current.endSec.coerceAtLeast(start + 1f).coerceAtMost(current.durationSec))
+        }
+    }
+
+    fun setEndSec(value: Float) {
+        _uiState.update { current ->
+            val minEnd = (current.startSec + 1f).coerceAtMost(current.durationSec)
+            current.copy(endSec = value.coerceIn(minEnd, current.durationSec))
+        }
+    }
+
+    fun setText(value: String) {
+        _uiState.update { it.copy(text = value.take(180)) }
+    }
+
+    fun setFont(font: EditorFont) {
+        _uiState.update { it.copy(font = font) }
+    }
+
+    fun setTextColor(color: EditorTextColor) {
+        _uiState.update { it.copy(textColor = color) }
+    }
+
+    fun setTextSize(value: Float) {
+        _uiState.update { it.copy(textSizeFraction = value.coerceIn(0.04f, 0.12f)) }
+    }
+
+    fun export() {
+        val state = _uiState.value
+        if (!state.canExport) return
+        if (ClipJobCoordinator.jobState.value is ClipJobState.Running) {
+            _uiState.update { it.copy(status = "Сначала дождитесь завершения текущей нарезки") }
+            return
+        }
+
+        exportJob?.cancel()
+        exportJob = viewModelScope.launch(Dispatchers.IO) {
+            val workDir = File(app.cacheDir, "editor_${System.currentTimeMillis()}").apply { mkdirs() }
+            try {
+                _uiState.update { it.copy(isExporting = true, progress = 0.02f, status = "Подготовка видео…") }
+                app.engineManager.initialize()
+
+                val inputFile = File(workDir, "source_video")
+                app.contentResolver.openInputStream(Uri.parse(state.videoUri))?.use { input ->
+                    inputFile.outputStream().use { output -> input.copyTo(output, 64 * 1024) }
+                } ?: throw IllegalStateException("Не удалось прочитать исходное видео")
+
+                val overlayFile = if (state.text.isNotBlank()) {
+                    _uiState.update { it.copy(progress = 0.08f, status = "Подготовка надписи…") }
+                    createTextOverlay(state, File(workDir, "text_overlay.png"))
+                } else {
+                    null
+                }
+
+                val outputFile = File(workDir, "edited_video.mp4")
+                _uiState.update { it.copy(progress = 0.12f, status = "Рендер видео…") }
+                app.engineManager.ffmpegEngine.renderEditorVideo(
+                    inputFile = inputFile,
+                    outputFile = outputFile,
+                    overlayFile = overlayFile,
+                    startSec = state.startSec.toDouble(),
+                    endSec = state.endSec.toDouble()
+                ) { fraction, message ->
+                    _uiState.update {
+                        it.copy(progress = 0.12f + fraction * 0.78f, status = message)
+                    }
+                }
+
+                _uiState.update { it.copy(progress = 0.94f, status = "Сохранение в галерею…") }
+                val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                val savedName = "Clipper_Edit_$timestamp.mp4"
+                val savedUri = app.clipRepository.saveVideoToGallery(outputFile, savedName)
+                ClipJobCoordinator.notifyClipsChanged()
+                AppLogger.i(LogTag.APP, "Мини-редактор: видео сохранено $savedUri")
+                _uiState.update {
+                    it.copy(isExporting = false, progress = 1f, status = "Готово! Видео сохранено в Movies/MobileClipper")
+                }
+            } catch (cancelled: CancellationException) {
+                _uiState.update { it.copy(isExporting = false, progress = 0f, status = "Обработка отменена") }
+                throw cancelled
+            } catch (t: Throwable) {
+                AppLogger.e(LogTag.APP, "Ошибка экспорта из мини-редактора", t)
+                _uiState.update {
+                    it.copy(isExporting = false, progress = 0f, status = "Ошибка: ${t.message ?: "не удалось обработать видео"}")
+                }
+            } finally {
+                runCatching { workDir.deleteRecursively() }
+            }
+        }
+    }
+
+    fun cancelExport() {
+        if (!_uiState.value.isExporting) return
+        app.engineManager.ffmpegEngine.cancel()
+        exportJob?.cancel()
+    }
+
+    private fun resolveDisplayName(uri: Uri): String {
+        return runCatching {
+            app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Выбранное видео"
+    }
+
+    private fun createTextOverlay(state: EditorUiState, target: File): File {
+        val width = state.videoWidth.coerceIn(2, 4096)
+        val fontSize = (minOf(width, state.videoHeight) * state.textSizeFraction).coerceIn(24f, 220f)
+        val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = fontSize
+            typeface = Typeface.create(state.font.systemFamily, Typeface.BOLD)
+            color = state.textColor.argb
+            textAlign = Paint.Align.CENTER
+        }
+        val maxTextWidth = (width * 0.90f).toInt().coerceAtLeast(1)
+        val text = state.text.trim()
+        val layout = StaticLayout.Builder.obtain(text, 0, text.length, textPaint, maxTextWidth)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setIncludePad(false)
+            .setMaxLines(4)
+            .build()
+
+        val outlinePaint = TextPaint(textPaint).apply {
+            style = Paint.Style.STROKE
+            strokeJoin = Paint.Join.ROUND
+            strokeWidth = (fontSize * 0.10f).coerceAtLeast(3f)
+            color = if (state.textColor == EditorTextColor.BLACK) {
+                android.graphics.Color.WHITE
+            } else {
+                android.graphics.Color.BLACK
+            }
+        }
+        val outlineLayout = StaticLayout.Builder.obtain(text, 0, text.length, outlinePaint, maxTextWidth)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setIncludePad(false)
+            .setMaxLines(4)
+            .build()
+
+        val padding = (fontSize * 0.45f).toInt()
+        val bitmapHeight = (layout.height + padding * 2).coerceAtLeast(2)
+        val bitmap = Bitmap.createBitmap(width, bitmapHeight, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.save()
+        canvas.translate((width - maxTextWidth) / 2f, padding.toFloat())
+        outlineLayout.draw(canvas)
+        layout.draw(canvas)
+        canvas.restore()
+
+        target.outputStream().use { output ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
+        }
+        bitmap.recycle()
+        return target
+    }
+}
