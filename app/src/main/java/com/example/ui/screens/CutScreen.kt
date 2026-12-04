@@ -776,8 +776,7 @@ private fun FrameLayoutSchematicPreview(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "ИГРА
-65%",
+                        text = "ИГРА\n65%",
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.labelSmall.copy(
                             color = ClipperColors.TextSecondary,
