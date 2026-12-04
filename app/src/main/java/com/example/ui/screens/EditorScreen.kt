@@ -20,12 +20,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -57,7 +55,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -245,18 +244,29 @@ fun EditorScreen(viewModel: EditorViewModel) {
                             Text(
                                 text = state.text,
                                 color = Color(state.textColor.argb),
-                                fontSize = (state.textSizeFraction * 360f).sp,
+                                fontSize = (minOf(maxWidth, maxHeight).value * state.textSizeFraction).sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = editorFontFamily(state.font),
                                 textAlign = TextAlign.Center,
-                                lineHeight = (state.textSizeFraction * 410f).sp,
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .offset(
-                                        x = maxWidth * (state.textPositionX - 0.45f),
-                                        y = maxHeight * (state.textPositionY - 0.5f)
+                                lineHeight = (minOf(maxWidth, maxHeight).value * state.textSizeFraction * 1.14f).sp,
+                                modifier = Modifier.layout { measurable, constraints ->
+                                    val parentWidth = maxWidth.roundToPx()
+                                    val parentHeight = maxHeight.roundToPx()
+                                    val textConstraints = constraints.copy(
+                                        minWidth = 0,
+                                        maxWidth = (parentWidth * 0.9f).toInt(),
+                                        minHeight = 0,
+                                        maxHeight = parentHeight
                                     )
-                                    .width(maxWidth * 0.9f)
+                                    val placeable = measurable.measure(textConstraints)
+                                    val x = (parentWidth * state.textPositionX - placeable.width / 2f)
+                                        .roundToInt().coerceIn(0, (parentWidth - placeable.width).coerceAtLeast(0))
+                                    val y = (parentHeight * state.textPositionY - placeable.height / 2f)
+                                        .roundToInt().coerceIn(0, (parentHeight - placeable.height).coerceAtLeast(0))
+                                    layout(parentWidth, parentHeight) {
+                                        placeable.place(x, y)
+                                    }
+                                }
                             )
                         }
                     }
