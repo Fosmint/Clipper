@@ -60,6 +60,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.PlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.example.R
@@ -83,6 +84,7 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
         state.videoUri.takeIf { it.isNotBlank() }?.let { uri ->
             ExoPlayer.Builder(context).build().apply {
                 setMediaItem(MediaItem.fromUri(Uri.parse(uri)))
+                videoScalingMode = androidx.media3.common.C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
                 prepare()
                 playWhenReady = false
             }
@@ -93,6 +95,7 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
             ExoPlayer.Builder(context).build().apply {
                 setMediaItem(MediaItem.fromUri(Uri.parse(uri)))
                 repeatMode = Player.REPEAT_MODE_ALL
+                videoScalingMode = androidx.media3.common.C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
                 prepare()
                 playWhenReady = false
             }
@@ -100,6 +103,15 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
     }
     var previewPosition by remember(mainPlayer) { mutableStateOf(0f) }
     var isPlaying by remember(mainPlayer) { mutableStateOf(false) }
+    var mainPlayerError by remember(mainPlayer) { mutableStateOf<String?>(null) }
+    DisposableEffect(mainPlayer) {
+        val listener = object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) { mainPlayerError = error.message ?: "Не удалось воспроизвести основное видео" }
+            override fun onRenderedFirstFrame() { mainPlayerError = null }
+        }
+        mainPlayer?.addListener(listener)
+        onDispose { mainPlayer?.removeListener(listener) }
+    }
     DisposableEffect(mainPlayer, footagePlayer) {
         onDispose {
             mainPlayer?.release()
@@ -191,13 +203,13 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
                     Column(Modifier.fillMaxSize()) {
                         AndroidView(
                             factory = { LayoutInflater.from(it).inflate(R.layout.series_player_view, null, false) as PlayerView },
-                            update = { it.player = mainPlayer },
-                            modifier = Modifier.weight(1f).fillMaxWidth()
+                            update = { it.player = mainPlayer; it.setKeepContentOnPlayerReset(true); it.setShutterBackgroundColor(android.graphics.Color.TRANSPARENT) },
+                            modifier = Modifier.weight(state.seriesTopRatio).fillMaxWidth()
                         )
                         AndroidView(
                             factory = { LayoutInflater.from(it).inflate(R.layout.series_player_view, null, false) as PlayerView },
-                            update = { it.player = footagePlayer },
-                            modifier = Modifier.weight(1f).fillMaxWidth()
+                            update = { it.player = footagePlayer; it.setKeepContentOnPlayerReset(true); it.setShutterBackgroundColor(android.graphics.Color.TRANSPARENT) },
+                            modifier = Modifier.weight(1f - state.seriesTopRatio).fillMaxWidth()
                         )
                     }
                     if (state.text.isNotBlank()) {
@@ -230,6 +242,7 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
                         }
                     }
                 }
+                if (mainPlayerError != null) Text("Не удалось показать сериал: $mainPlayerError", color = ClipperColors.Coral, style = MaterialTheme.typography.bodySmall)
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     TextButton(
                         onClick = {
@@ -262,6 +275,9 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
                     valueRange = 0f..state.durationSec.coerceAtLeast(0.01f),
                     enabled = !state.isExporting
                 )
+                Text("Размер верхнего видео: ${(state.seriesTopRatio * 100).toInt()}% · нижнего: ${((1f - state.seriesTopRatio) * 100).toInt()}%", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                Slider(value = state.seriesTopRatio, onValueChange = viewModel::setSeriesTopRatio, valueRange = 0.30f..0.70f, enabled = !state.isExporting)
+                Text("Измени пропорции сериала и футажа ползунком.", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
                 Text("Начало: ${formatEditorTime(state.startSec)}", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
                 Slider(value = state.startSec, onValueChange = viewModel::setStartSec, valueRange = 0f..(state.durationSec - 1f).coerceAtLeast(0.01f), enabled = !state.isExporting)
                 Text("Конец: ${formatEditorTime(state.endSec)}", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)

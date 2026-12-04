@@ -274,14 +274,17 @@ class FfmpegEngine(private val appContext: Context) {
         textOverlayFile: File?,
         startSec: Double,
         endSec: Double,
+        topRatio: Double = 0.5,
         onProgress: (Float, String) -> Unit
     ) {
         require(startSec >= 0.0 && endSec > startSec) { "Некорректный диапазон обрезки" }
         val binary = locateFfmpegBinary()
         val duration = endSec - startSec
+        val topHeight = ((1920 * topRatio.coerceIn(0.30, 0.70)).toInt() / 2) * 2
+        val bottomHeight = 1920 - topHeight
         val filter = buildString {
-            append("[0:v]scale=1080:960:force_original_aspect_ratio=increase,crop=1080:960,setsar=1[top];")
-            append("[1:v]scale=1080:960:force_original_aspect_ratio=increase,crop=1080:960,setsar=1[bottom];")
+            append("[0:v]scale=1080:$topHeight:force_original_aspect_ratio=increase,crop=1080:$topHeight,setsar=1[top];")
+            append("[1:v]scale=1080:$bottomHeight:force_original_aspect_ratio=increase,crop=1080:$bottomHeight,setsar=1[bottom];")
             append("[top][bottom]vstack=inputs=2[stack];")
             if (textOverlayFile != null) {
                 append("[stack][2:v]overlay=0:0:shortest=1,format=yuv420p[vout]")
