@@ -176,7 +176,10 @@ private fun ClipperAppRoot() {
                         onNavigateToCut = { navigateToTab(ClipperRoutes.CUT) }
                     )
                 }
-                composable(ClipperRoutes.EDITOR) {\n                    EditorScreen(viewModel = editorViewModel)\n                }\n                composable(ClipperRoutes.SETTINGS) {
+                composable(ClipperRoutes.EDITOR) {
+                    EditorScreen(viewModel = editorViewModel)
+                }
+                composable(ClipperRoutes.SETTINGS) {
                     SettingsScreen(viewModel = settingsViewModel)
                 }
                 composable(ClipperRoutes.LOGS) {
