@@ -233,7 +233,6 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             textSize = fontSize
             typeface = Typeface.create(state.font.systemFamily, Typeface.BOLD)
             color = state.textColor.argb
-            textAlign = Paint.Align.CENTER
         }
         val maxTextWidth = (width * 0.90f).toInt().coerceAtLeast(1)
         val text = state.text.trim()
