@@ -97,7 +97,7 @@ import com.example.ui.components.ClipperPrimaryButton
 import com.example.ui.components.ClipperSecondaryButton
 import com.example.ui.components.ClipperSegmentedControl
 import com.example.ui.components.ClipperSourceTabs
-import com.example.ui.components.ClipperTextField
+import com.example.ui.components.ClipperTextField\nimport com.example.ui.components.WebcamCropSelector
 import com.example.ui.theme.ClipperColors
 import com.example.ui.theme.ClipperMono
 import com.example.ui.viewmodel.ClipperViewModel
@@ -568,6 +568,29 @@ fun CutScreen(
                             selected = form.webcamCorner,
                             onSelect = viewModel::setWebcamCorner
                         )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "Точная область веб-камеры",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        if (form.sourceType == SourceType.LOCAL_FILE && form.localUri.isNotBlank()) {
+                            Text(
+                                text = "Перетащи рамку на веб-камеру. Потяни за угол рамки, чтобы изменить её размер.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            WebcamCropSelector(
+                                videoUri = form.localUri,
+                                region = form.cropRegion,
+                                onRegionChange = viewModel::setCropRegion
+                            )
+                        } else {
+                            Text(
+                                text = "Для выбора области по изображению сначала выбери локальный видеофайл. Предпросмотр потоковых ссылок пока не поддерживается.",
+                                style = MaterialTheme.typography.bodySmall.copy(color = ClipperColors.TextSecondary)
+                            )
+                        }
                     }
                 }
             }

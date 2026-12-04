@@ -3,7 +3,7 @@ package com.example.data
 import android.net.Uri
 import kotlin.math.roundToInt
 
-enum class SourceType {
+data class CropRegion(\n    val x: Float = 0.68f,\n    val y: Float = 0.65f,\n    val width: Float = 0.30f,\n    val height: Float = 0.34f\n) {\n    fun normalized(): CropRegion {\n        val w = width.coerceIn(0.08f, 1f)\n        val h = height.coerceIn(0.08f, 1f)\n        return copy(x = x.coerceIn(0f, 1f - w), y = y.coerceIn(0f, 1f - h), width = w, height = h)\n    }\n}\n\nenum class SourceType {
     URL,
     LOCAL_FILE
 }

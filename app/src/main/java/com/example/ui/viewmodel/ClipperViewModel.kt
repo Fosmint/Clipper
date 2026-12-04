@@ -9,7 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.ClipperApplication
 import com.example.data.AppSettings
 import com.example.data.ClipJobState
-import com.example.data.ClipRequest
+import com.example.data.ClipRequest\nimport com.example.data.CropRegion
 import com.example.data.EnginesStatus
 import com.example.data.FrameLayoutMode
 import com.example.data.SourceType
@@ -36,7 +36,7 @@ data class CutFormUiState(
     val startInput: String = "00:00",
     val endInput: String = "00:30",
     val frameMode: FrameLayoutMode = FrameLayoutMode.CENTER_9_16,
-    val webcamCorner: WebcamCorner = WebcamCorner.BOTTOM_RIGHT,
+    val webcamCorner: WebcamCorner = WebcamCorner.BOTTOM_RIGHT,\n    val cropRegion: CropRegion = CropRegion(),
     val frameSectionExpanded: Boolean = true
 ) {
     val startSec: Double? get() = TimecodeParser.parseToSeconds(startInput)
@@ -141,8 +141,14 @@ class ClipperViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun setWebcamCorner(corner: WebcamCorner) {
-        _formState.update { it.copy(webcamCorner = corner) }
+    fun setCropRegion(region: CropRegion) {\n        _formState.update { it.copy(cropRegion = region.normalized()) }\n    }\n\n    fun setWebcamCorner(corner: WebcamCorner) {
+        val region = when (corner) {
+            WebcamCorner.TOP_LEFT -> CropRegion(x = 0.02f, y = 0.02f)
+            WebcamCorner.TOP_RIGHT -> CropRegion(x = 0.68f, y = 0.02f)
+            WebcamCorner.BOTTOM_LEFT -> CropRegion(x = 0.02f, y = 0.65f)
+            WebcamCorner.BOTTOM_RIGHT -> CropRegion(x = 0.68f, y = 0.65f)
+        }
+        _formState.update { it.copy(webcamCorner = corner, cropRegion = region) }
         viewModelScope.launch {
             app.settingsRepository.saveDefaultFrameSettings(_formState.value.frameMode, corner)
         }
