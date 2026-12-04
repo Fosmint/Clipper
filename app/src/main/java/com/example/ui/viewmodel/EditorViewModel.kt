@@ -56,6 +56,7 @@ data class EditorUiState(
     val footageUri: String = "",
     val footageName: String = "",
     val footageDurationSec: Float = 0f,
+    val seriesTopRatio: Float = 0.5f,
     val startSec: Float = 0f,
     val endSec: Float = 0f,
     val text: String = "",
@@ -150,6 +151,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.update { it.copy(status = "Не удалось открыть футаж: ${t.message ?: "ошибка файла"}") }
             }
         }
+    }
+
+    fun setSeriesTopRatio(value: Float) {
+        _uiState.update { it.copy(seriesTopRatio = value.coerceIn(0.30f, 0.70f)) }
     }
 
     fun clearFootage() {
@@ -267,6 +272,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                         textOverlayFile = overlayFile,
                         startSec = state.startSec.toDouble(),
                         endSec = state.endSec.toDouble(),
+                        topRatio = state.seriesTopRatio.toDouble(),
                         onProgress = progressCallback
                     )
                 } else {
