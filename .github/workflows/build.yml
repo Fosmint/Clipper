@@ -1,4 +1,4 @@
-name: Build Android Debug APK
+name: Build Android APKs
 
 on:
   push:
@@ -10,7 +10,7 @@ on:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -54,5 +54,39 @@ jobs:
         with:
           name: clipper-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      # The app's release signingConfig expects a keystore with alias "upload".
+      # Generate a temporary CI-only key so the Release APK is installable without
+      # requiring repository secrets. Each workflow run gets a different signature.
+      - name: Create temporary release signing key
+        run: |
+          KEYSTORE_PATH="$RUNNER_TEMP/clipper-release.jks"
+          STORE_PASSWORD="$(openssl rand -hex 16)"
+          KEY_PASSWORD="$STORE_PASSWORD"
+
+          keytool -genkeypair -v \
+            -keystore "$KEYSTORE_PATH" \
+            -storepass "$STORE_PASSWORD" \
+            -alias upload \
+            -keypass "$KEY_PASSWORD" \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Clipper CI,O=Clipper,C=US"
+
+          {
+            echo "KEYSTORE_PATH=$KEYSTORE_PATH"
+            echo "STORE_PASSWORD=$STORE_PASSWORD"
+            echo "KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Build Release APK
+        run: ./gradlew assembleRelease --stacktrace
+
+      - name: Upload Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: clipper-release-apk
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
