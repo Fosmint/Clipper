@@ -9,7 +9,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.ClipperApplication
 import com.example.data.AppSettings
 import com.example.data.ClipJobState
-import com.example.data.ClipRequest\nimport com.example.data.CropRegion
+import com.example.data.ClipRequest
+import com.example.data.CropRegion
 import com.example.data.EnginesStatus
 import com.example.data.FrameLayoutMode
 import com.example.data.SourceType
@@ -19,6 +20,8 @@ import com.example.logging.AppLogger
 import com.example.logging.LogTag
 import com.example.service.ClipJobCoordinator
 import com.example.service.ClipperForegroundService
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -36,7 +39,8 @@ data class CutFormUiState(
     val startInput: String = "00:00",
     val endInput: String = "00:30",
     val frameMode: FrameLayoutMode = FrameLayoutMode.CENTER_9_16,
-    val webcamCorner: WebcamCorner = WebcamCorner.BOTTOM_RIGHT,\n    val cropRegion: CropRegion = CropRegion(),
+    val webcamCorner: WebcamCorner = WebcamCorner.BOTTOM_RIGHT,
+    val cropRegion: CropRegion = CropRegion(),
     val frameSectionExpanded: Boolean = true
 ) {
     val startSec: Double? get() = TimecodeParser.parseToSeconds(startInput)
@@ -68,6 +72,7 @@ class ClipperViewModel(application: Application) : AndroidViewModel(application)
     private val app = application as ClipperApplication
 
     private val _formState = MutableStateFlow(CutFormUiState())
+    private var cropSaveJob: Job? = null
     val formState: StateFlow<CutFormUiState> = _formState.asStateFlow()
 
     val settings: StateFlow<AppSettings> = app.settingsRepository.settingsFlow.stateIn(
@@ -85,7 +90,8 @@ class ClipperViewModel(application: Application) : AndroidViewModel(application)
             _formState.update {
                 it.copy(
                     frameMode = initial.defaultFrameMode,
-                    webcamCorner = initial.defaultWebcamCorner
+                    webcamCorner = initial.defaultWebcamCorner,
+                    cropRegion = initial.defaultCropRegion
                 )
             }
         }
@@ -141,7 +147,17 @@ class ClipperViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun setCropRegion(region: CropRegion) {\n        _formState.update { it.copy(cropRegion = region.normalized()) }\n    }\n\n    fun setWebcamCorner(corner: WebcamCorner) {
+    fun setCropRegion(region: CropRegion) {
+        val normalized = region.normalized()
+        _formState.update { it.copy(cropRegion = normalized) }
+        cropSaveJob?.cancel()
+        cropSaveJob = viewModelScope.launch {
+            delay(350)
+            app.settingsRepository.saveCropRegion(normalized)
+        }
+    }
+
+    fun setWebcamCorner(corner: WebcamCorner) {
         val region = when (corner) {
             WebcamCorner.TOP_LEFT -> CropRegion(x = 0.02f, y = 0.02f)
             WebcamCorner.TOP_RIGHT -> CropRegion(x = 0.68f, y = 0.02f)
@@ -151,6 +167,7 @@ class ClipperViewModel(application: Application) : AndroidViewModel(application)
         _formState.update { it.copy(webcamCorner = corner, cropRegion = region) }
         viewModelScope.launch {
             app.settingsRepository.saveDefaultFrameSettings(_formState.value.frameMode, corner)
+            app.settingsRepository.saveCropRegion(region)
         }
     }
 
@@ -170,7 +187,8 @@ class ClipperViewModel(application: Application) : AndroidViewModel(application)
             endSec = end,
             frameMode = form.frameMode,
             webcamCorner = form.webcamCorner,
-            renderProfile = settings.value.renderProfile
+            renderProfile = settings.value.renderProfile,
+            cropRegion = form.cropRegion
         )
 
         AppLogger.i(

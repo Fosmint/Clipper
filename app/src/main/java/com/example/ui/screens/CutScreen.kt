@@ -97,7 +97,8 @@ import com.example.ui.components.ClipperPrimaryButton
 import com.example.ui.components.ClipperSecondaryButton
 import com.example.ui.components.ClipperSegmentedControl
 import com.example.ui.components.ClipperSourceTabs
-import com.example.ui.components.ClipperTextField\nimport com.example.ui.components.WebcamCropSelector
+import com.example.ui.components.ClipperTextField
+import com.example.ui.components.WebcamCropSelector
 import com.example.ui.theme.ClipperColors
 import com.example.ui.theme.ClipperMono
 import com.example.ui.viewmodel.ClipperViewModel
