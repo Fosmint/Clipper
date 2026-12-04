@@ -2,6 +2,8 @@ package com.example
 
 import android.graphics.Color
 import android.os.Bundle
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -139,7 +141,11 @@ private fun ClipperAppRoot() {
         ) {
             NavHost(
                 navController = navController,
-                startDestination = ClipperRoutes.CUT
+                startDestination = ClipperRoutes.CUT,
+                enterTransition = { EnterTransition.None },
+                exitTransition = { ExitTransition.None },
+                popEnterTransition = { EnterTransition.None },
+                popExitTransition = { ExitTransition.None }
             ) {
                 composable(ClipperRoutes.CUT) {
                     CutScreen(
