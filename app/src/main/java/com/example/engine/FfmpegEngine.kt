@@ -163,6 +163,107 @@ class FfmpegEngine(private val appContext: Context) {
         }
     }
 
+    fun renderEditorVideo(
+        inputFile: File,
+        outputFile: File,
+        overlayFile: File?,
+        startSec: Double,
+        endSec: Double,
+        onProgress: (Float, String) -> Unit
+    ) {
+        require(startSec >= 0.0 && endSec > startSec) { "Некорректный диапазон обрезки" }
+        val binary = locateFfmpegBinary()
+        val duration = endSec - startSec
+        val args = mutableListOf<String>().apply {
+            add(binary.absolutePath)
+            add("-y")
+            add("-hide_banner")
+            add("-ss")
+            add(String.format(Locale.US, "%.3f", startSec))
+            add("-i")
+            add(inputFile.absolutePath)
+
+            if (overlayFile != null) {
+                add("-loop")
+                add("1")
+                add("-i")
+                add(overlayFile.absolutePath)
+                add("-filter_complex")
+                add("[0:v][1:v]overlay=(main_w-overlay_w)/2:(main_h-overlay_h)/2:shortest=1,format=yuv420p[vout]")
+                add("-map")
+                add("[vout]")
+            } else {
+                add("-map")
+                add("0:v:0")
+            }
+
+            add("-map")
+            add("0:a?")
+            add("-t")
+            add(String.format(Locale.US, "%.3f", duration))
+            add("-c:v")
+            add("libx264")
+            add("-preset")
+            add("veryfast")
+            add("-crf")
+            add("20")
+            add("-pix_fmt")
+            add("yuv420p")
+            add("-c:a")
+            add("aac")
+            add("-b:a")
+            add("128k")
+            add("-movflags")
+            add("+faststart")
+            add(outputFile.absolutePath)
+        }
+
+        AppLogger.i(LogTag.FFMPEG, "Запуск мини-редактора: обрезка ${startSec}s..${endSec}s, текст=${overlayFile != null}")
+        val process = ProcessBuilder(args).apply {
+            redirectErrorStream(true)
+            environment()["LD_LIBRARY_PATH"] = buildLibraryPath()
+        }.start()
+        activeProcess.set(process)
+
+        val lastLines = ArrayDeque<String>(12)
+        try {
+            BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
+                var line = reader.readLine()
+                while (line != null) {
+                    val trimmed = line.trim()
+                    if (trimmed.isNotEmpty()) {
+                        if (lastLines.size >= 12) lastLines.removeFirst()
+                        lastLines.addLast(trimmed)
+                        AppLogger.d(LogTag.FFMPEG, trimmed)
+
+                        val match = timeRegex.find(trimmed)
+                        if (match != null) {
+                            val h = match.groupValues[1].toDoubleOrNull() ?: 0.0
+                            val m = match.groupValues[2].toDoubleOrNull() ?: 0.0
+                            val s = match.groupValues[3].toDoubleOrNull() ?: 0.0
+                            val currentSec = h * 3600.0 + m * 60.0 + s
+                            val fraction = (currentSec / duration).toFloat().coerceIn(0f, 0.99f)
+                            onProgress(fraction, "Экспорт ${(fraction * 100).toInt()}%")
+                        }
+                    }
+                    line = reader.readLine()
+                }
+            }
+
+            val exitCode = process.waitFor()
+            if (exitCode != 0) {
+                val tail = lastLines.takeLast(4).joinToString(" | ")
+                throw IllegalStateException("FFmpeg завершился с ошибкой (код $exitCode): $tail")
+            }
+            if (!outputFile.exists() || outputFile.length() == 0L) {
+                throw IllegalStateException("FFmpeg не создал выходной MP4 файл")
+            }
+            onProgress(1f, "Экспорт завершён")
+        } finally {
+            activeProcess.compareAndSet(process, null)
+        }
+    }
+
     fun cancel() {
         activeProcess.getAndSet(null)?.let { proc ->
             runCatching {
