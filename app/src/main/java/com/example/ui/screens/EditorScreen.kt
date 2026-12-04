@@ -93,7 +93,7 @@ fun EditorScreen(viewModel: EditorViewModel) {
                 contentAlignment = Alignment.Center
             ) {
                 androidx.compose.material3.Icon(
-                    imageVector = Icons.Rounded.MovieEdit,
+                    imageVector = Icons.Rounded.Edit,
                     contentDescription = null,
                     tint = ClipperColors.Coral
                 )
@@ -184,7 +184,7 @@ fun EditorScreen(viewModel: EditorViewModel) {
                     if (state.text.isNotBlank()) {
                         Text(
                             text = state.text,
-                            color = Color(state.textColor.argb),
+                            color = Color(state.textColor.argb.toLong()),
                             fontSize = (state.textSizeFraction * 360f).sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = editorFontFamily(state.font),
@@ -308,7 +308,7 @@ fun EditorScreen(viewModel: EditorViewModel) {
                                 .weight(1f)
                                 .height(38.dp)
                                 .clip(RoundedCornerShape(9.dp))
-                                .background(Color(color.argb))
+                                .background(Color(color.argb.toLong()))
                                 .border(
                                     width = if (selected) 3.dp else 1.dp,
                                     color = if (selected) ClipperColors.Coral else ClipperColors.Border,
@@ -346,7 +346,7 @@ fun EditorScreen(viewModel: EditorViewModel) {
                     Text("Экспорт видео", fontWeight = FontWeight.SemiBold)
                     Spacer(modifier = Modifier.height(8.dp))
                     LinearProgressIndicator(
-                        progress = { state.progress.coerceIn(0f, 1f) },
+                        progress = state.progress.coerceIn(0f, 1f),
                         modifier = Modifier.fillMaxWidth(),
                         color = ClipperColors.Coral,
                         trackColor = ClipperColors.BackgroundElevated
