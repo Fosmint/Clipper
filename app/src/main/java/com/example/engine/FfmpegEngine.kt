@@ -191,7 +191,7 @@ class FfmpegEngine(private val appContext: Context) {
                 add("-i")
                 add(overlayFile.absolutePath)
                 add("-filter_complex")
-                add("[0:v][1:v]overlay=(main_w-overlay_w)/2:(main_h-overlay_h)/2:shortest=1,format=yuv420p[vout]")
+                add("[0:v][1:v]overlay=0:0:shortest=1,format=yuv420p[vout]")
                 add("-map")
                 add("[vout]")
             } else {
