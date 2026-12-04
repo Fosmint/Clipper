@@ -248,6 +248,7 @@ fun EditorScreen(viewModel: EditorViewModel) {
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = editorFontFamily(state.font),
                                 textAlign = TextAlign.Center,
+                                maxLines = 4,
                                 lineHeight = (minOf(maxWidth, maxHeight).value * state.textSizeFraction * 1.14f).sp,
                                 modifier = Modifier.layout { measurable, constraints ->
                                     val parentWidth = maxWidth.roundToPx()
