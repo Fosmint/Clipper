@@ -125,9 +125,23 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
             footagePlayer?.pause()
         }
         while (mainPlayer != null) {
-            previewPosition = (mainPlayer.currentPosition / 1000f).coerceIn(0f, state.durationSec)
+            val mainPosition = mainPlayer.currentPosition
+            previewPosition = (mainPosition / 1000f).coerceIn(0f, state.durationSec)
             isPlaying = mainPlayer.isPlaying
-            delay(150)
+
+            val footageDuration = footagePlayer?.duration ?: 0L
+            if (footageDuration > 0L) {
+                if (mainPlayer.isPlaying) {
+                    val expectedFootagePosition = mainPosition % footageDuration
+                    if (kotlin.math.abs(footagePlayer.currentPosition - expectedFootagePosition) > 350L) {
+                        footagePlayer.seekTo(expectedFootagePosition)
+                    }
+                    if (!footagePlayer.isPlaying) footagePlayer.play()
+                } else if (footagePlayer.isPlaying) {
+                    footagePlayer.pause()
+                }
+            }
+            delay(200)
         }
     }
 
