@@ -121,7 +121,9 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
                 if (playing) {
                     val duration = footage.duration
                     if (duration > 0L) {
-                        val expected = mainPlayer?.currentPosition?.rem(duration) ?: 0L
+                        val trimStartMs = (state.startSec * 1000f).toLong()
+                        val relativePosition = ((mainPlayer?.currentPosition ?: trimStartMs) - trimStartMs).coerceAtLeast(0L)
+                        val expected = relativePosition % duration
                         if (kotlin.math.abs(footage.currentPosition - expected) > 700L) footage.seekTo(expected)
                     }
                     footage.play()
@@ -154,10 +156,23 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
         }
     }
 
-    LaunchedEffect(mainPlayer, state.durationSec) {
+    LaunchedEffect(mainPlayer, footagePlayer, state.startSec, state.endSec) {
         val player = mainPlayer ?: return@LaunchedEffect
+        val trimStartMs = (state.startSec * 1000f).toLong()
+        val trimEndMs = (state.endSec * 1000f).toLong()
+        player.seekTo(trimStartMs)
+        footagePlayer?.seekTo(0L)
+        previewPosition = state.startSec
         while (true) {
-            previewPosition = (player.currentPosition / 1000f).coerceIn(0f, state.durationSec)
+            val positionMs = player.currentPosition
+            previewPosition = (positionMs / 1000f).coerceIn(state.startSec, state.endSec)
+            if (player.isPlaying && positionMs >= trimEndMs) {
+                player.pause()
+                footagePlayer?.pause()
+                player.seekTo(trimStartMs)
+                footagePlayer?.seekTo(0L)
+                previewPosition = state.startSec
+            }
             kotlinx.coroutines.delay(100)
         }
     }
@@ -315,10 +330,18 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
                                 mainPlayer.pause()
                                 footagePlayer?.pause()
                             } else {
-                                val footageDuration = footagePlayer?.duration ?: 0L
-                                if (footageDuration > 0L) {
-                                    val position = mainPlayer?.currentPosition ?: 0L
-                                    footagePlayer?.seekTo(position % footageDuration)
+                                val player = mainPlayer
+                                val startMs = (state.startSec * 1000f).toLong()
+                                val endMs = (state.endSec * 1000f).toLong()
+                                if (player != null && (player.currentPosition < startMs || player.currentPosition >= endMs)) {
+                                    player.seekTo(startMs)
+                                    footagePlayer?.seekTo(0L)
+                                } else {
+                                    val footageDuration = footagePlayer?.duration ?: 0L
+                                    if (footageDuration > 0L) {
+                                        val relativePosition = ((player?.currentPosition ?: startMs) - startMs).coerceAtLeast(0L)
+                                        footagePlayer?.seekTo(relativePosition % footageDuration)
+                                    }
                                 }
                                 footagePlayer?.play()
                                 mainPlayer?.play()
@@ -333,14 +356,17 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
                     Text("${formatEditorTime(previewPosition)} / ${formatEditorTime(state.durationSec)}", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
                 }
                 Slider(
-                    value = previewPosition.coerceIn(0f, state.durationSec.coerceAtLeast(0.01f)),
+                    value = previewPosition.coerceIn(state.startSec, state.endSec.coerceAtLeast(state.startSec + 0.01f)),
                     onValueChange = { value ->
                         previewPosition = value
                         mainPlayer?.seekTo((value * 1000f).toLong())
                         val footageDurationMs = footagePlayer?.duration ?: 0L
-                        if (footageDurationMs > 0L) footagePlayer?.seekTo((value * 1000f).toLong() % footageDurationMs)
+                        if (footageDurationMs > 0L) {
+                            val relativePosition = ((value - state.startSec) * 1000f).toLong().coerceAtLeast(0L)
+                            footagePlayer?.seekTo(relativePosition % footageDurationMs)
+                        }
                     },
-                    valueRange = 0f..state.durationSec.coerceAtLeast(0.01f),
+                    valueRange = state.startSec..state.endSec.coerceAtLeast(state.startSec + 0.01f),
                     enabled = !state.isExporting
                 )
                 Text("Размер верхнего видео: ${(state.seriesTopRatio * 100).toInt()}% · нижнего: ${((1f - state.seriesTopRatio) * 100).toInt()}%", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
