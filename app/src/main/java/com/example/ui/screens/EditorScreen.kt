@@ -304,6 +304,25 @@ fun EditorScreen(viewModel: EditorViewModel) {
                     valueRange = 0f..state.durationSec.coerceAtLeast(0.01f),
                     enabled = !state.isExporting && player != null
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TextButton(
+                        onClick = { viewModel.setStartSec(previewPosition) },
+                        enabled = !state.isExporting && previewPosition < state.endSec - 1f,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Начало здесь", color = ClipperColors.Coral)
+                    }
+                    TextButton(
+                        onClick = { viewModel.setEndSec(previewPosition) },
+                        enabled = !state.isExporting && previewPosition > state.startSec + 1f,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Конец здесь", color = ClipperColors.Coral)
+                    }
+                }
                 if (state.text.isNotBlank()) {
                     Text(
                         "Перетаскивай надпись прямо по кадру, чтобы выбрать её положение",
