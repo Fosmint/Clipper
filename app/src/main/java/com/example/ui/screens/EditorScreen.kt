@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import coil.request.videoFrameMillis
 import com.example.ui.components.ClipperCard
 import com.example.ui.theme.ClipperColors
 import com.example.ui.viewmodel.EditorFont
@@ -346,7 +347,7 @@ fun EditorScreen(viewModel: EditorViewModel) {
                     Text("Экспорт видео", fontWeight = FontWeight.SemiBold)
                     Spacer(modifier = Modifier.height(8.dp))
                     LinearProgressIndicator(
-                        progress = state.progress.coerceIn(0f, 1f),
+                        progress = { state.progress.coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth(),
                         color = ClipperColors.Coral,
                         trackColor = ClipperColors.BackgroundElevated
