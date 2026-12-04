@@ -105,8 +105,8 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
     }
     var previewPosition by remember(mainPlayer) { mutableStateOf(0f) }
     var isPlaying by remember(mainPlayer) { mutableStateOf(false) }
-    var mainReady by remember(mainPlayer) { mutableStateOf(false) }
-    var footageReady by remember(footagePlayer) { mutableStateOf(false) }
+    var mainReady by remember(mainPlayer) { mutableStateOf(mainPlayer?.playbackState == Player.STATE_READY) }
+    var footageReady by remember(footagePlayer) { mutableStateOf(footagePlayer?.playbackState == Player.STATE_READY) }
     var mainPlayerError by remember(mainPlayer) { mutableStateOf<String?>(null) }
     var footagePlayerError by remember(footagePlayer) { mutableStateOf<String?>(null) }
 
