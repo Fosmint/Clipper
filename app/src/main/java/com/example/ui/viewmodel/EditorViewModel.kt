@@ -53,6 +53,9 @@ data class EditorUiState(
     val durationSec: Float = 0f,
     val videoWidth: Int = 1080,
     val videoHeight: Int = 1920,
+    val footageUri: String = "",
+    val footageName: String = "",
+    val footageDurationSec: Float = 0f,
     val startSec: Float = 0f,
     val endSec: Float = 0f,
     val text: String = "",
@@ -121,6 +124,38 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun onFootagePicked(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val retriever = MediaMetadataRetriever()
+                val duration = try {
+                    retriever.setDataSource(app, uri)
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                        ?.toLongOrNull()?.div(1000f) ?: 0f
+                } finally {
+                    runCatching { retriever.release() }
+                }
+                if (duration <= 0f) throw IllegalStateException("Не удалось определить длительность футажа")
+                val name = resolveDisplayName(uri)
+                _uiState.update {
+                    it.copy(
+                        footageUri = uri.toString(),
+                        footageName = name,
+                        footageDurationSec = duration,
+                        status = "Футаж добавлен: $name"
+                    )
+                }
+            } catch (t: Throwable) {
+                AppLogger.e(LogTag.APP, "Не удалось открыть футаж", t)
+                _uiState.update { it.copy(status = "Не удалось открыть футаж: ${t.message ?: "ошибка файла"}") }
+            }
+        }
+    }
+
+    fun clearFootage() {
+        _uiState.update { it.copy(footageUri = "", footageName = "", footageDurationSec = 0f) }
+    }
+
     fun setStartSec(value: Float) {
         _uiState.update { current ->
             val maxStart = (current.durationSec - 1f).coerceAtLeast(0f)
@@ -170,7 +205,11 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun export() {
+    fun export() = startExport(forceSeriesMode = false)
+
+    fun exportSeries() = startExport(forceSeriesMode = true)
+
+    private fun startExport(forceSeriesMode: Boolean) {
         val state = _uiState.value
         if (!state.canExport) return
         if (ClipJobCoordinator.jobState.value is ClipJobState.Running) {
@@ -191,32 +230,60 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 } ?: throw IllegalStateException("Не удалось прочитать исходное видео")
                 currentCoroutineContext().ensureActive()
 
+                val isSeriesMode = forceSeriesMode && state.footageUri.isNotBlank()
                 val overlayFile = if (state.text.isNotBlank()) {
                     _uiState.update { it.copy(progress = 0.08f, status = "Подготовка надписи…") }
-                    createTextOverlay(state, File(workDir, "text_overlay.png"))
+                    if (isSeriesMode) {
+                        createTextOverlay(state, File(workDir, "text_overlay.png"), 1080, 1920)
+                    } else {
+                        createTextOverlay(state, File(workDir, "text_overlay.png"))
+                    }
                 } else {
                     null
                 }
 
+                val footageFile = if (isSeriesMode) {
+                    _uiState.update { it.copy(progress = 0.10f, status = "Подготовка дополнительного видео…") }
+                    File(workDir, "footage_video").also { target ->
+                        app.contentResolver.openInputStream(Uri.parse(state.footageUri))?.use { input ->
+                            target.outputStream().use { output -> input.copyTo(output, 64 * 1024) }
+                        } ?: throw IllegalStateException("Не удалось прочитать футаж")
+                    }
+                } else null
+
                 currentCoroutineContext().ensureActive()
                 val outputFile = File(workDir, "edited_video.mp4")
-                _uiState.update { it.copy(progress = 0.12f, status = "Рендер видео…") }
-                app.engineManager.ffmpegEngine.renderEditorVideo(
-                    inputFile = inputFile,
-                    outputFile = outputFile,
-                    overlayFile = overlayFile,
-                    startSec = state.startSec.toDouble(),
-                    endSec = state.endSec.toDouble()
-                ) { fraction, message ->
+                _uiState.update { it.copy(progress = 0.12f, status = if (isSeriesMode) "Сборка видео и футажа…" else "Рендер видео…") }
+                val progressCallback: (Float, String) -> Unit = { fraction, message ->
                     _uiState.update {
                         it.copy(progress = 0.12f + fraction * 0.78f, status = message)
                     }
+                }
+                if (footageFile != null) {
+                    app.engineManager.ffmpegEngine.renderSerialVideo(
+                        inputFile = inputFile,
+                        footageFile = footageFile,
+                        outputFile = outputFile,
+                        textOverlayFile = overlayFile,
+                        startSec = state.startSec.toDouble(),
+                        endSec = state.endSec.toDouble(),
+                        onProgress = progressCallback
+                    )
+                } else {
+                    app.engineManager.ffmpegEngine.renderEditorVideo(
+                        inputFile = inputFile,
+                        outputFile = outputFile,
+                        overlayFile = overlayFile,
+                        startSec = state.startSec.toDouble(),
+                        endSec = state.endSec.toDouble(),
+                        onProgress = progressCallback
+                    )
                 }
 
                 currentCoroutineContext().ensureActive()
                 _uiState.update { it.copy(progress = 0.94f, status = "Сохранение в галерею…") }
                 val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                val savedName = "Clipper_Edit_$timestamp.mp4"
+                val savedName = if (isSeriesMode) "Clipper_Series_$timestamp.mp4" else "Clipper_Edit_$timestamp.mp4"
                 val savedUri = app.clipRepository.saveVideoToGallery(outputFile, savedName)
                 ClipJobCoordinator.notifyClipsChanged()
                 AppLogger.i(LogTag.APP, "Мини-редактор: видео сохранено $savedUri")
@@ -255,9 +322,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Выбранное видео"
     }
 
-    private fun createTextOverlay(state: EditorUiState, target: File): File {
-        val width = state.videoWidth.coerceIn(2, 4096)
-        val fontSize = (minOf(width, state.videoHeight) * state.textSizeFraction).coerceIn(24f, 220f)
+    private fun createTextOverlay(state: EditorUiState, target: File, outputWidth: Int = state.videoWidth, outputHeight: Int = state.videoHeight): File {
+        val width = outputWidth.coerceIn(2, 4096)
+        val fontSize = (minOf(width, outputHeight) * state.textSizeFraction).coerceIn(24f, 220f)
         val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = fontSize
             typeface = Typeface.create(state.font.systemFamily, Typeface.BOLD)
@@ -289,7 +356,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             .setMaxLines(4)
             .build()
 
-        val height = state.videoHeight.coerceIn(2, 4096)
+        val height = outputHeight.coerceIn(2, 4096)
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.save()

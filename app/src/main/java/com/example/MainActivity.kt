@@ -45,6 +45,7 @@ import com.example.ui.screens.CutScreen
 import com.example.ui.screens.EditorScreen
 import com.example.ui.screens.LogsScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.SerialEditorScreen
 import com.example.ui.theme.ClipperColors
 import com.example.ui.theme.ClipperTheme
 import com.example.ui.viewmodel.ClipperViewModel
@@ -56,6 +57,7 @@ object ClipperRoutes {
     const val CUT = "cut"
     const val CLIPS = "clips"
     const val EDITOR = "editor"
+    const val SERIAL_EDITOR = "serial_editor"
     const val SETTINGS = "settings"
     const val LOGS = "logs"
 }
@@ -177,7 +179,16 @@ private fun ClipperAppRoot() {
                     )
                 }
                 composable(ClipperRoutes.EDITOR) {
-                    EditorScreen(viewModel = editorViewModel)
+                    EditorScreen(
+                        viewModel = editorViewModel,
+                        onOpenSerialMode = { navController.navigate(ClipperRoutes.SERIAL_EDITOR) }
+                    )
+                }
+                composable(ClipperRoutes.SERIAL_EDITOR) {
+                    SerialEditorScreen(
+                        viewModel = editorViewModel,
+                        onBack = { navController.popBackStack() }
+                    )
                 }
                 composable(ClipperRoutes.SETTINGS) {
                     SettingsScreen(viewModel = settingsViewModel)

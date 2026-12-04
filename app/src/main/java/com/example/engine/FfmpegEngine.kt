@@ -266,6 +266,116 @@ class FfmpegEngine(private val appContext: Context) {
         }
     }
 
+    @Synchronized
+    fun renderSerialVideo(
+        inputFile: File,
+        footageFile: File,
+        outputFile: File,
+        textOverlayFile: File?,
+        startSec: Double,
+        endSec: Double,
+        onProgress: (Float, String) -> Unit
+    ) {
+        require(startSec >= 0.0 && endSec > startSec) { "Некорректный диапазон обрезки" }
+        val binary = locateFfmpegBinary()
+        val duration = endSec - startSec
+        val filter = buildString {
+            append("[0:v]scale=1080:960:force_original_aspect_ratio=increase,crop=1080:960,setsar=1[top];")
+            append("[1:v]scale=1080:960:force_original_aspect_ratio=increase,crop=1080:960,setsar=1[bottom];")
+            append("[top][bottom]vstack=inputs=2[stack];")
+            if (textOverlayFile != null) {
+                append("[stack][2:v]overlay=0:0:shortest=1,format=yuv420p[vout]")
+            } else {
+                append("[stack]format=yuv420p[vout]")
+            }
+        }
+        val args = mutableListOf<String>().apply {
+            add(binary.absolutePath)
+            add("-y")
+            add("-hide_banner")
+            add("-ss")
+            add(String.format(Locale.US, "%.3f", startSec))
+            add("-i")
+            add(inputFile.absolutePath)
+            add("-stream_loop")
+            add("-1")
+            add("-i")
+            add(footageFile.absolutePath)
+            if (textOverlayFile != null) {
+                add("-loop")
+                add("1")
+                add("-i")
+                add(textOverlayFile.absolutePath)
+            }
+            add("-filter_complex")
+            add(filter)
+            add("-map")
+            add("[vout]")
+            add("-map")
+            add("0:a?")
+            add("-t")
+            add(String.format(Locale.US, "%.3f", duration))
+            add("-c:v")
+            add("libx264")
+            add("-preset")
+            add("veryfast")
+            add("-crf")
+            add("20")
+            add("-pix_fmt")
+            add("yuv420p")
+            add("-r")
+            add("30")
+            add("-c:a")
+            add("aac")
+            add("-b:a")
+            add("128k")
+            add("-movflags")
+            add("+faststart")
+            add(outputFile.absolutePath)
+        }
+        AppLogger.i(LogTag.FFMPEG, "Рендер режима «Сериалы»: основной ролик + футаж, ${startSec}s..${endSec}s")
+        val process = ProcessBuilder(args).apply {
+            redirectErrorStream(true)
+            environment()["LD_LIBRARY_PATH"] = buildLibraryPath()
+        }.start()
+        activeProcess.set(process)
+        val lastLines = ArrayDeque<String>(12)
+        try {
+            BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
+                var line = reader.readLine()
+                while (line != null) {
+                    val trimmed = line.trim()
+                    if (trimmed.isNotEmpty()) {
+                        if (lastLines.size >= 12) lastLines.removeFirst()
+                        lastLines.addLast(trimmed)
+                        AppLogger.d(LogTag.FFMPEG, trimmed)
+                        val match = timeRegex.find(trimmed)
+                        if (match != null) {
+                            val h = match.groupValues[1].toDoubleOrNull() ?: 0.0
+                            val m = match.groupValues[2].toDoubleOrNull() ?: 0.0
+                            val s = match.groupValues[3].toDoubleOrNull() ?: 0.0
+                            val currentSec = h * 3600.0 + m * 60.0 + s
+                            val fraction = (currentSec / duration).toFloat().coerceIn(0f, 0.99f)
+                            onProgress(fraction, "Сборка сериала ${(fraction * 100).toInt()}%")
+                        }
+                    }
+                    line = reader.readLine()
+                }
+            }
+            val exitCode = process.waitFor()
+            if (exitCode != 0) {
+                val tail = lastLines.takeLast(4).joinToString(" | ")
+                throw IllegalStateException("FFmpeg завершился с ошибкой (код $exitCode): $tail")
+            }
+            if (!outputFile.exists() || outputFile.length() == 0L) {
+                throw IllegalStateException("FFmpeg не создал выходной MP4 файл")
+            }
+            onProgress(1f, "Сборка завершена")
+        } finally {
+            activeProcess.compareAndSet(process, null)
+        }
+    }
+
     fun cancel() {
         activeProcess.getAndSet(null)?.let { proc ->
             runCatching {

@@ -78,7 +78,7 @@ import com.example.ui.viewmodel.EditorViewModel
 import kotlinx.coroutines.delay
 
 @Composable
-fun EditorScreen(viewModel: EditorViewModel) {
+fun EditorScreen(viewModel: EditorViewModel, onOpenSerialMode: () -> Unit = {}) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(
@@ -148,6 +148,9 @@ fun EditorScreen(viewModel: EditorViewModel) {
                     style = MaterialTheme.typography.bodySmall,
                     color = ClipperColors.TextSecondary
                 )
+            }
+            TextButton(onClick = onOpenSerialMode) {
+                Text("Сериалы", color = ClipperColors.Coral)
             }
         }
 
