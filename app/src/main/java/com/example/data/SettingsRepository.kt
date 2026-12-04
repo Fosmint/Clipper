@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -20,6 +21,10 @@ class SettingsRepository(private val context: Context) {
         val RENDER_PROFILE = stringPreferencesKey("render_profile")
         val DEFAULT_FRAME_MODE = stringPreferencesKey("default_frame_mode")
         val DEFAULT_WEBCAM_CORNER = stringPreferencesKey("default_webcam_corner")
+        val CROP_X = floatPreferencesKey("crop_x")
+        val CROP_Y = floatPreferencesKey("crop_y")
+        val CROP_WIDTH = floatPreferencesKey("crop_width")
+        val CROP_HEIGHT = floatPreferencesKey("crop_height")
     }
 
     val settingsFlow: Flow<AppSettings> = context.clipperDataStore.data.map { prefs ->
@@ -37,7 +42,13 @@ class SettingsRepository(private val context: Context) {
             groqApiKey = prefs[Keys.GROQ_API_KEY].orEmpty(),
             renderProfile = profile,
             defaultFrameMode = frameMode,
-            defaultWebcamCorner = corner
+            defaultWebcamCorner = corner,
+            defaultCropRegion = CropRegion(
+                x = prefs[Keys.CROP_X] ?: CropRegion().x,
+                y = prefs[Keys.CROP_Y] ?: CropRegion().y,
+                width = prefs[Keys.CROP_WIDTH] ?: CropRegion().width,
+                height = prefs[Keys.CROP_HEIGHT] ?: CropRegion().height
+            ).normalized()
         )
     }
 
@@ -50,6 +61,16 @@ class SettingsRepository(private val context: Context) {
     suspend fun saveRenderProfile(profile: RenderProfile) {
         context.clipperDataStore.edit { prefs ->
             prefs[Keys.RENDER_PROFILE] = profile.name
+        }
+    }
+
+    suspend fun saveCropRegion(region: CropRegion) {
+        val normalized = region.normalized()
+        context.clipperDataStore.edit { prefs ->
+            prefs[Keys.CROP_X] = normalized.x
+            prefs[Keys.CROP_Y] = normalized.y
+            prefs[Keys.CROP_WIDTH] = normalized.width
+            prefs[Keys.CROP_HEIGHT] = normalized.height
         }
     }
 
