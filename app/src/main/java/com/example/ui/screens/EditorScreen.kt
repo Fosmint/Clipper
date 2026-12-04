@@ -184,7 +184,7 @@ fun EditorScreen(viewModel: EditorViewModel) {
                     if (state.text.isNotBlank()) {
                         Text(
                             text = state.text,
-                            color = Color(state.textColor.argb.toLong()),
+                            color = Color(state.textColor.argb),
                             fontSize = (state.textSizeFraction * 360f).sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = editorFontFamily(state.font),
@@ -308,7 +308,7 @@ fun EditorScreen(viewModel: EditorViewModel) {
                                 .weight(1f)
                                 .height(38.dp)
                                 .clip(RoundedCornerShape(9.dp))
-                                .background(Color(color.argb.toLong()))
+                                .background(Color(color.argb))
                                 .border(
                                     width = if (selected) 3.dp else 1.dp,
                                     color = if (selected) ClipperColors.Coral else ClipperColors.Border,
