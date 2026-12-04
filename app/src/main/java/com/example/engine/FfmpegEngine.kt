@@ -188,7 +188,10 @@ class FfmpegEngine(private val appContext: Context) {
                 val region = request.cropRegion.normalized()
                 val camCrop = "crop=trunc(iw*${region.width}/2)*2:trunc(ih*${region.height}/2)*2:trunc(iw*${region.x}/2)*2:trunc(ih*${region.y}/2)*2"
                 "[0:v]split=2[v_cam][v_game];" +
-                    "[v_cam]$camCrop,scale=$w:$camH:force_original_aspect_ratio=increase,crop=$w:$camH,setsar=1[top];" +
+                    "[v_cam]$camCrop,split=2[cam_fg_src][cam_bg_src];" +
+                    "[cam_bg_src]scale=$w:$camH:force_original_aspect_ratio=increase,crop=$w:$camH,boxblur=20:10[cam_bg];" +
+                    "[cam_fg_src]scale=$w:$camH:force_original_aspect_ratio=decrease[cam_fg];" +
+                    "[cam_bg][cam_fg]overlay=(W-w)/2:(H-h)/2,setsar=1[top];" +
                     "[v_game]scale=$w:$gameH:force_original_aspect_ratio=increase,crop=$w:$gameH,setsar=1[bottom];" +
                     "[top][bottom]vstack=inputs=2,fps=$fps,setsar=1[vout]"
             }
