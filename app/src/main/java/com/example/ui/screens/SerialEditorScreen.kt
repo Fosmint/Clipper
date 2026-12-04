@@ -110,7 +110,7 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
     var mainPlayerError by remember(mainPlayer) { mutableStateOf<String?>(null) }
     var footagePlayerError by remember(footagePlayer) { mutableStateOf<String?>(null) }
 
-    DisposableEffect(mainPlayer, footagePlayer) {
+    DisposableEffect(mainPlayer, footagePlayer, state.startSec) {
         val mainListener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 mainReady = playbackState == Player.STATE_READY
