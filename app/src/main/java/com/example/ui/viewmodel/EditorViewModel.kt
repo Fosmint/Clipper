@@ -59,6 +59,8 @@ data class EditorUiState(
     val font: EditorFont = EditorFont.ROBOTO,
     val textColor: EditorTextColor = EditorTextColor.WHITE,
     val textSizeFraction: Float = 0.07f,
+    val textPositionX: Float = 0.5f,
+    val textPositionY: Float = 0.5f,
     val isExporting: Boolean = false,
     val progress: Float = 0f,
     val status: String = ""
@@ -148,6 +150,24 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setTextSize(value: Float) {
         _uiState.update { it.copy(textSizeFraction = value.coerceIn(0.04f, 0.12f)) }
+    }
+
+    fun moveTextBy(deltaX: Float, deltaY: Float) {
+        _uiState.update { current ->
+            current.copy(
+                textPositionX = (current.textPositionX + deltaX).coerceIn(0.03f, 0.97f),
+                textPositionY = (current.textPositionY + deltaY).coerceIn(0.04f, 0.96f)
+            )
+        }
+    }
+
+    fun setTextPosition(x: Float, y: Float) {
+        _uiState.update {
+            it.copy(
+                textPositionX = x.coerceIn(0.03f, 0.97f),
+                textPositionY = y.coerceIn(0.04f, 0.96f)
+            )
+        }
     }
 
     fun export() {
@@ -243,8 +263,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             typeface = Typeface.create(state.font.systemFamily, Typeface.BOLD)
             color = state.textColor.argb
         }
-        val maxTextWidth = (width * 0.90f).toInt().coerceAtLeast(1)
         val text = state.text.trim()
+        val maxAllowedTextWidth = (width * 0.90f).toInt().coerceAtLeast(1)
+        val measuredTextWidth = text.lines().maxOfOrNull { textPaint.measureText(it) }?.toInt() ?: 1
+        val maxTextWidth = measuredTextWidth.coerceIn(1, maxAllowedTextWidth)
         val layout = StaticLayout.Builder.obtain(text, 0, text.length, textPaint, maxTextWidth)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
             .setIncludePad(false)
@@ -267,12 +289,13 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             .setMaxLines(4)
             .build()
 
-        val padding = (fontSize * 0.45f).toInt()
-        val bitmapHeight = (layout.height + padding * 2).coerceAtLeast(2)
-        val bitmap = Bitmap.createBitmap(width, bitmapHeight, Bitmap.Config.ARGB_8888)
+        val height = state.videoHeight.coerceIn(2, 4096)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.save()
-        canvas.translate((width - maxTextWidth) / 2f, padding.toFloat())
+        val textLeft = (width * state.textPositionX - maxTextWidth / 2f).coerceIn(0f, (width - maxTextWidth).toFloat())
+        val textTop = (height * state.textPositionY - layout.height / 2f).coerceIn(0f, (height - layout.height).coerceAtLeast(0).toFloat())
+        canvas.translate(textLeft, textTop)
         outlineLayout.draw(canvas)
         layout.draw(canvas)
         canvas.restore()
