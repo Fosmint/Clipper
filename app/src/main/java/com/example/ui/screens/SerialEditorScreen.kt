@@ -1,0 +1,296 @@
+package com.example.ui.screens
+
+import android.net.Uri
+import android.view.LayoutInflater
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import com.example.R
+import com.example.ui.components.ClipperCard
+import com.example.ui.theme.ClipperColors
+import com.example.ui.viewmodel.EditorViewModel
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+
+@Composable
+fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val mainPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        uri?.let(viewModel::onVideoPicked)
+    }
+    val footagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        uri?.let(viewModel::onFootagePicked)
+    }
+    val mainPlayer = remember(state.videoUri) {
+        state.videoUri.takeIf { it.isNotBlank() }?.let { uri ->
+            ExoPlayer.Builder(context).build().apply {
+                setMediaItem(MediaItem.fromUri(Uri.parse(uri)))
+                prepare()
+                playWhenReady = false
+            }
+        }
+    }
+    val footagePlayer = remember(state.footageUri) {
+        state.footageUri.takeIf { it.isNotBlank() }?.let { uri ->
+            ExoPlayer.Builder(context).build().apply {
+                setMediaItem(MediaItem.fromUri(Uri.parse(uri)))
+                repeatMode = Player.REPEAT_MODE_ALL
+                prepare()
+                playWhenReady = false
+            }
+        }
+    }
+    var previewPosition by remember(mainPlayer) { mutableStateOf(0f) }
+    var isPlaying by remember(mainPlayer) { mutableStateOf(false) }
+    DisposableEffect(mainPlayer, footagePlayer) {
+        onDispose {
+            mainPlayer?.release()
+            footagePlayer?.release()
+        }
+    }
+    LaunchedEffect(mainPlayer, footagePlayer, state.isExporting) {
+        if (state.isExporting) {
+            mainPlayer?.pause()
+            footagePlayer?.pause()
+        }
+        while (mainPlayer != null) {
+            previewPosition = (mainPlayer.currentPosition / 1000f).coerceIn(0f, state.durationSec)
+            isPlaying = mainPlayer.isPlaying
+            delay(150)
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().background(ClipperColors.Background)
+            .statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            TextButton(onClick = onBack) {
+                Icon(Icons.Rounded.ArrowBack, contentDescription = null, tint = ClipperColors.Coral)
+                Text("Назад", color = ClipperColors.Coral)
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Режим «Сериалы»", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("Сериал сверху · футаж снизу", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        ClipperCard {
+            if (!state.hasVideo) {
+                OutlinedButton(
+                    onClick = { mainPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.VideoLibrary, contentDescription = null)
+                    Text("Выбрать момент из сериала")
+                }
+                Text("Это будет верхняя часть итогового вертикального видео.", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(state.videoName, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                        Text("Основное видео · ${state.videoWidth}×${state.videoHeight}", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                    }
+                    TextButton(onClick = { mainPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }, enabled = !state.isExporting) {
+                        Text("Заменить", color = ClipperColors.Coral)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                if (state.footageUri.isBlank()) {
+                    OutlinedButton(
+                        onClick = { footagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !state.isExporting
+                    ) {
+                        Icon(Icons.Rounded.VideoLibrary, contentDescription = null)
+                        Text("Добавить футаж из файлов")
+                    }
+                    Text("Например, геймплей. Он заполнит нижнюю половину и будет зациклен, если короче основного видео.", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(state.footageName, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                            Text("Футаж · повторяется при необходимости", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                        }
+                        TextButton(onClick = viewModel::clearFootage, enabled = !state.isExporting) {
+                            Text("Убрать", color = ClipperColors.Coral)
+                        }
+                    }
+                    TextButton(onClick = { footagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }, enabled = !state.isExporting) {
+                        Text("Заменить футаж", color = ClipperColors.Coral)
+                    }
+                }
+            }
+        }
+
+        if (state.hasVideo && state.footageUri.isNotBlank()) {
+            ClipperCard {
+                Text("Предпросмотр итогового кадра", fontWeight = FontWeight.SemiBold)
+                Box(
+                    modifier = Modifier.fillMaxWidth().aspectRatio(9f / 16f)
+                        .clip(RoundedCornerShape(12.dp)).background(Color.Black)
+                ) {
+                    Column(Modifier.fillMaxSize()) {
+                        AndroidView(
+                            factory = { LayoutInflater.from(it).inflate(R.layout.editor_player_view, null, false) as PlayerView },
+                            update = { it.player = mainPlayer },
+                            modifier = Modifier.weight(1f).fillMaxWidth()
+                        )
+                        AndroidView(
+                            factory = { LayoutInflater.from(it).inflate(R.layout.editor_player_view, null, false) as PlayerView },
+                            update = { it.player = footagePlayer },
+                            modifier = Modifier.weight(1f).fillMaxWidth()
+                        )
+                    }
+                    if (state.text.isNotBlank()) {
+                        BoxWithConstraints(
+                            modifier = Modifier.fillMaxSize().pointerInput(state.videoUri) {
+                                detectDragGestures { change, dragAmount ->
+                                    change.consume()
+                                    if (size.width > 0 && size.height > 0) {
+                                        viewModel.moveTextBy(dragAmount.x / size.width, dragAmount.y / size.height)
+                                    }
+                                }
+                            }
+                        ) {
+                            Text(
+                                text = state.text,
+                                color = Color(state.textColor.argb),
+                                fontSize = (minOf(maxWidth, maxHeight).value * state.textSizeFraction).sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                maxLines = 4,
+                                modifier = Modifier.layout { measurable, constraints ->
+                                    val w = maxWidth.roundToPx()
+                                    val h = maxHeight.roundToPx()
+                                    val p = measurable.measure(constraints.copy(minWidth = 0, maxWidth = (w * 0.9f).toInt(), minHeight = 0, maxHeight = h))
+                                    val x = (w * state.textPositionX - p.width / 2f).roundToInt().coerceIn(0, (w - p.width).coerceAtLeast(0))
+                                    val y = (h * state.textPositionY - p.height / 2f).roundToInt().coerceIn(0, (h - p.height).coerceAtLeast(0))
+                                    layout(w, h) { p.place(x, y) }
+                                }
+                            )
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    TextButton(
+                        onClick = {
+                            if (mainPlayer?.isPlaying == true) {
+                                mainPlayer.pause()
+                                footagePlayer?.pause()
+                            } else {
+                                val footageDuration = footagePlayer?.duration ?: 0L
+                                if (footageDuration > 0L) footagePlayer?.seekTo(mainPlayer?.currentPosition?.rem(footageDuration) ?: 0L)
+                                mainPlayer?.play()
+                                footagePlayer?.play()
+                            }
+                        },
+                        enabled = !state.isExporting
+                    ) {
+                        Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = null, tint = ClipperColors.Coral)
+                        Text(if (isPlaying) "Пауза" else "Воспроизвести", color = ClipperColors.Coral)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Text("${formatEditorTime(previewPosition)} / ${formatEditorTime(state.durationSec)}", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                }
+                Slider(
+                    value = previewPosition.coerceIn(0f, state.durationSec.coerceAtLeast(0.01f)),
+                    onValueChange = { value ->
+                        previewPosition = value
+                        mainPlayer?.seekTo((value * 1000f).toLong())
+                        val footageDurationMs = footagePlayer?.duration ?: 0L
+                        if (footageDurationMs > 0L) footagePlayer?.seekTo((value * 1000f).toLong() % footageDurationMs)
+                    },
+                    valueRange = 0f..state.durationSec.coerceAtLeast(0.01f),
+                    enabled = !state.isExporting
+                )
+                Text("Начало: ${formatEditorTime(state.startSec)}", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                Slider(value = state.startSec, onValueChange = viewModel::setStartSec, valueRange = 0f..(state.durationSec - 1f).coerceAtLeast(0.01f), enabled = !state.isExporting)
+                Text("Конец: ${formatEditorTime(state.endSec)}", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                Slider(value = state.endSec, onValueChange = viewModel::setEndSec, valueRange = state.startSec.coerceAtMost(state.durationSec - 1f)..state.durationSec.coerceAtLeast(1f), enabled = !state.isExporting)
+                OutlinedTextField(
+                    value = state.text,
+                    onValueChange = viewModel::setText,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Надпись поверх видео (необязательно)") },
+                    maxLines = 2
+                )
+                Text("Надпись можно перетаскивать по предпросмотру.", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                if (state.isExporting) {
+                    androidx.compose.material3.LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth())
+                    Text(state.status, color = ClipperColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = viewModel::cancelExport, modifier = Modifier.fillMaxWidth()) { Text("Отменить экспорт") }
+                } else {
+                    Button(
+                        onClick = viewModel::export,
+                        enabled = state.canExport && state.footageUri.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = ClipperColors.Coral)
+                    ) { Text("Собрать видео с футажом") }
+                    if (state.status.isNotBlank()) Text(state.status, color = ClipperColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+}
+
+private fun formatEditorTime(seconds: Float): String {
+    val total = seconds.coerceAtLeast(0f).toInt()
+    return "%02d:%02d".format(total / 60, total % 60)
+}
