@@ -3,7 +3,20 @@ package com.example.data
 import android.net.Uri
 import kotlin.math.roundToInt
 
-data class CropRegion(\n    val x: Float = 0.68f,\n    val y: Float = 0.65f,\n    val width: Float = 0.30f,\n    val height: Float = 0.34f\n) {\n    fun normalized(): CropRegion {\n        val w = width.coerceIn(0.08f, 1f)\n        val h = height.coerceIn(0.08f, 1f)\n        return copy(x = x.coerceIn(0f, 1f - w), y = y.coerceIn(0f, 1f - h), width = w, height = h)\n    }\n}\n\nenum class SourceType {
+data class CropRegion(
+    val x: Float = 0.68f,
+    val y: Float = 0.65f,
+    val width: Float = 0.30f,
+    val height: Float = 0.34f
+) {
+    fun normalized(): CropRegion {
+        val w = width.coerceIn(0.08f, 1f)
+        val h = height.coerceIn(0.08f, 1f)
+        return copy(x = x.coerceIn(0f, 1f - w), y = y.coerceIn(0f, 1f - h), width = w, height = h)
+    }
+}
+
+enum class SourceType {
     URL,
     LOCAL_FILE
 }
@@ -79,7 +92,8 @@ data class ClipRequest(
     val endSec: Double,
     val frameMode: FrameLayoutMode,
     val webcamCorner: WebcamCorner,
-    val renderProfile: RenderProfile
+    val renderProfile: RenderProfile,
+    val cropRegion: CropRegion = CropRegion()
 ) {
     val durationSec: Double
         get() = (endSec - startSec).coerceAtLeast(0.0)
@@ -106,7 +120,8 @@ data class AppSettings(
     val groqApiKey: String = "",
     val renderProfile: RenderProfile = RenderProfile.FULL_HD_30_FAST,
     val defaultFrameMode: FrameLayoutMode = FrameLayoutMode.CENTER_9_16,
-    val defaultWebcamCorner: WebcamCorner = WebcamCorner.BOTTOM_RIGHT
+    val defaultWebcamCorner: WebcamCorner = WebcamCorner.BOTTOM_RIGHT,
+    val defaultCropRegion: CropRegion = CropRegion()
 )
 
 enum class ClipJobStage(val title: String) {
