@@ -676,14 +676,8 @@ fun ClipperBottomBar(
         ) {
             items.forEach { item ->
                 val selected = currentRoute == item.route
-                val iconTint by animateColorAsState(
-                    targetValue = if (selected) ClipperColors.Coral else ClipperColors.TextSecondary,
-                    label = "nav_icon_tint"
-                )
-                val pillColor by animateColorAsState(
-                    targetValue = if (selected) ClipperColors.CoralSoft else Color.Transparent,
-                    label = "nav_pill"
-                )
+                val iconTint = if (selected) ClipperColors.Coral else ClipperColors.TextSecondary
+                val pillColor = if (selected) ClipperColors.CoralSoft else Color.Transparent
 
                 Column(
                     modifier = Modifier
