@@ -275,22 +275,32 @@ class FfmpegEngine(private val appContext: Context) {
         startSec: Double,
         endSec: Double,
         topRatio: Double = 0.5,
+        layoutMode: String = "SPLIT",
+        overlayWidthFraction: Double = 0.36,
+        overlayCenterX: Double = 0.5,
+        overlayCenterY: Double = 0.78,
         onProgress: (Float, String) -> Unit
     ) {
         require(startSec >= 0.0 && endSec > startSec) { "Некорректный диапазон обрезки" }
         val binary = locateFfmpegBinary()
         val duration = endSec - startSec
-        val topHeight = ((1920 * topRatio.coerceIn(0.05, 0.95)).toInt() / 2) * 2
-        val bottomHeight = 1920 - topHeight
         val filter = buildString {
-            append("[0:v]scale=1080:$topHeight:force_original_aspect_ratio=increase,crop=1080:$topHeight,setsar=1[top];")
-            append("[1:v]scale=1080:$bottomHeight:force_original_aspect_ratio=increase,crop=1080:$bottomHeight,setsar=1[bottom];")
-            append("[top][bottom]vstack=inputs=2[stack];")
-            if (textOverlayFile != null) {
-                append("[stack][2:v]overlay=0:0:shortest=1,format=yuv420p[vout]")
+            if (layoutMode == "OVERLAY") {
+                val overlayWidth = (1080 * overlayWidthFraction.coerceIn(0.16, 0.82)).toInt().coerceIn(172, 885)
+                val x = "((W-w)*" + overlayCenterX.coerceIn(0.08, 0.92) + ")"
+                val y = "((H-h)*" + overlayCenterY.coerceIn(0.08, 0.92) + ")"
+                append("[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1[base];")
+                append("[1:v]scale=" + overlayWidth + ":-2:force_original_aspect_ratio=decrease,setsar=1[footage];")
+                append("[base][footage]overlay=x=" + x + ":y=" + y + "[composed];")
             } else {
-                append("[stack]format=yuv420p[vout]")
+                val topHeight = ((1920 * topRatio.coerceIn(0.05, 0.95)).toInt() / 2) * 2
+                val bottomHeight = 1920 - topHeight
+                append("[0:v]scale=1080:" + topHeight + ":force_original_aspect_ratio=increase,crop=1080:" + topHeight + ",setsar=1[top];")
+                append("[1:v]scale=1080:" + bottomHeight + ":force_original_aspect_ratio=increase,crop=1080:" + bottomHeight + ",setsar=1[bottom];")
+                append("[top][bottom]vstack=inputs=2[composed];")
             }
+            if (textOverlayFile != null) append("[composed][2:v]overlay=0:0:shortest=1,format=yuv420p[vout]")
+            else append("[composed]format=yuv420p[vout]")
         }
         val args = mutableListOf<String>().apply {
             add(binary.absolutePath)
