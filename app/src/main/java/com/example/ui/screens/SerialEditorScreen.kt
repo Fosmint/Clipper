@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -251,30 +252,45 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
         if (state.hasVideo && state.footageUri.isNotBlank()) {
             ClipperCard {
                 Text("Предпросмотр итогового кадра", fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = { viewModel.setSeriesLayoutMode("SPLIT") }, modifier = Modifier.weight(1f), enabled = !state.isExporting,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = if (state.seriesLayoutMode == "SPLIT") ClipperColors.Coral else ClipperColors.TextSecondary)
+                    ) { Text("Разделение") }
+                    OutlinedButton(onClick = { viewModel.setSeriesLayoutMode("OVERLAY") }, modifier = Modifier.weight(1f), enabled = !state.isExporting,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = if (state.seriesLayoutMode == "OVERLAY") ClipperColors.Coral else ClipperColors.TextSecondary)
+                    ) { Text("Наложение") }
+                }
                 BoxWithConstraints(
                     modifier = Modifier.fillMaxWidth().aspectRatio(9f / 16f)
                         .clip(RoundedCornerShape(12.dp)).background(Color.Black)
                 ) {
                     val previewHeight = maxHeight
-                    Column(Modifier.fillMaxSize()) {
-                        AndroidView(
-                            factory = { LayoutInflater.from(it).inflate(R.layout.series_player_view, null, false) as PlayerView },
-                            update = {
-                                it.player = mainPlayer
-                                it.setKeepContentOnPlayerReset(true)
-                                it.setShutterBackgroundColor(android.graphics.Color.BLACK)
-                            },
-                            modifier = Modifier.fillMaxWidth().height(previewHeight * state.seriesTopRatio)
-                        )
-                        AndroidView(
-                            factory = { LayoutInflater.from(it).inflate(R.layout.series_player_view, null, false) as PlayerView },
-                            update = {
-                                it.player = footagePlayer
-                                it.setKeepContentOnPlayerReset(true)
-                                it.setShutterBackgroundColor(android.graphics.Color.BLACK)
-                            },
-                            modifier = Modifier.fillMaxWidth().height(previewHeight * (1f - state.seriesTopRatio))
-                        )
+                    if (state.seriesLayoutMode == "OVERLAY") {
+                        AndroidView(factory = { LayoutInflater.from(it).inflate(R.layout.series_player_view, null, false) as PlayerView },
+                            update = { it.player = mainPlayer; it.setKeepContentOnPlayerReset(true); it.setShutterBackgroundColor(android.graphics.Color.BLACK) },
+                            modifier = Modifier.fillMaxSize())
+                        val aspect = (state.footageWidth.toFloat() / state.footageHeight.toFloat()).coerceIn(0.25f, 4f)
+                        val overlayWidth = maxWidth * state.overlayWidthFraction
+                        val overlayHeight = (overlayWidth.value / aspect).dp
+                        AndroidView(factory = { LayoutInflater.from(it).inflate(R.layout.series_player_view, null, false) as PlayerView },
+                            update = { it.player = footagePlayer; it.setKeepContentOnPlayerReset(true); it.setShutterBackgroundColor(android.graphics.Color.BLACK) },
+                            modifier = Modifier.offset(x = maxWidth * state.overlayCenterX - overlayWidth / 2, y = maxHeight * state.overlayCenterY - overlayHeight / 2)
+                                .size(width = overlayWidth, height = overlayHeight).clip(RoundedCornerShape(10.dp))
+                                .border(2.dp, Color.White, RoundedCornerShape(10.dp))
+                                .pointerInput(state.videoUri, overlayWidth, overlayHeight) {
+                                    detectTransformGestures { _, pan, zoom, _ ->
+                                        viewModel.transformFootageOverlay(zoom, pan.x / size.width.coerceAtLeast(1), pan.y / size.height.coerceAtLeast(1))
+                                    }
+                                })
+                    } else {
+                        Column(Modifier.fillMaxSize()) {
+                            AndroidView(factory = { LayoutInflater.from(it).inflate(R.layout.series_player_view, null, false) as PlayerView },
+                                update = { it.player = mainPlayer; it.setKeepContentOnPlayerReset(true); it.setShutterBackgroundColor(android.graphics.Color.BLACK) },
+                                modifier = Modifier.fillMaxWidth().height(previewHeight * state.seriesTopRatio))
+                            AndroidView(factory = { LayoutInflater.from(it).inflate(R.layout.series_player_view, null, false) as PlayerView },
+                                update = { it.player = footagePlayer; it.setKeepContentOnPlayerReset(true); it.setShutterBackgroundColor(android.graphics.Color.BLACK) },
+                                modifier = Modifier.fillMaxWidth().height(previewHeight * (1f - state.seriesTopRatio)))
+                        }
                     }
                     if (state.text.isNotBlank()) {
                         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -304,7 +320,7 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
                             )
                         }
                     }
-                    Box(
+                    if (state.seriesLayoutMode == "SPLIT") Box(
                         modifier = Modifier.align(Alignment.TopCenter)
                             .offset(y = previewHeight * state.seriesTopRatio - 28.dp)
                             .fillMaxWidth().height(56.dp)
@@ -381,9 +397,14 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
                     valueRange = state.startSec..state.endSec.coerceAtLeast(state.startSec + 0.01f),
                     enabled = !state.isExporting
                 )
-                Text("Размер верхнего видео: ${(state.seriesTopRatio * 100).toInt()}% · нижнего: ${((1f - state.seriesTopRatio) * 100).toInt()}%", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
-                Slider(value = state.seriesTopRatio, onValueChange = viewModel::setSeriesTopRatio, valueRange = 0.05f..0.95f, enabled = !state.isExporting)
-                Text("Перетаскивай белую границу между видео пальцем. Можно также использовать ползунок.", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                if (state.seriesLayoutMode == "SPLIT") {
+                    Text("Размер верхнего видео: ${(state.seriesTopRatio * 100).toInt()}% · нижнего: ${((1f - state.seriesTopRatio) * 100).toInt()}%", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                    Slider(value = state.seriesTopRatio, onValueChange = viewModel::setSeriesTopRatio, valueRange = 0.05f..0.95f, enabled = !state.isExporting)
+                    Text("Перетаскивай белую ручку между видео или используй ползунок.", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                } else {
+                    Text("Футаж можно перемещать одним пальцем и менять размер двумя пальцами прямо в кадре.", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                    Text("Размер футажа: ${(state.overlayWidthFraction * 100).toInt()}% ширины кадра", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                }
                 Text("Начало: ${formatEditorTime(state.startSec)}", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
                 Slider(value = state.startSec, onValueChange = viewModel::setStartSec, valueRange = 0f..(state.durationSec - 1f).coerceAtLeast(0.01f), enabled = !state.isExporting)
                 Text("Конец: ${formatEditorTime(state.endSec)}", color = ClipperColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
