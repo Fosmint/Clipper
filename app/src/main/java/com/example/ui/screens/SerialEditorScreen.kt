@@ -278,7 +278,7 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
                     OutlinedButton(onClick = viewModel::cancelExport, modifier = Modifier.fillMaxWidth()) { Text("Отменить экспорт") }
                 } else {
                     Button(
-                        onClick = viewModel::export,
+                        onClick = viewModel::exportSeries,
                         enabled = state.canExport && state.footageUri.isNotBlank(),
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = ClipperColors.Coral)
