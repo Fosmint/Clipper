@@ -263,7 +263,7 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
                                 it.setKeepContentOnPlayerReset(true)
                                 it.setShutterBackgroundColor(android.graphics.Color.BLACK)
                             },
-                            modifier = Modifier.weight(state.seriesTopRatio).fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().height(previewHeight * state.seriesTopRatio)
                         )
                         AndroidView(
                             factory = { LayoutInflater.from(it).inflate(R.layout.series_player_view, null, false) as PlayerView },
@@ -272,7 +272,7 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
                                 it.setKeepContentOnPlayerReset(true)
                                 it.setShutterBackgroundColor(android.graphics.Color.BLACK)
                             },
-                            modifier = Modifier.weight(1f - state.seriesTopRatio).fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().height(previewHeight * (1f - state.seriesTopRatio))
                         )
                     }
                     if (state.text.isNotBlank()) {
@@ -305,8 +305,8 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
                     }
                     Box(
                         modifier = Modifier.align(Alignment.TopCenter)
-                            .offset(y = previewHeight * state.seriesTopRatio - 24.dp)
-                            .fillMaxWidth().height(48.dp)
+                            .offset(y = previewHeight * state.seriesTopRatio - 28.dp)
+                            .fillMaxWidth().height(56.dp)
                             .pointerInput(previewHeight) {
                                 detectDragGestures { change, dragAmount ->
                                     change.consume()
@@ -315,8 +315,19 @@ fun SerialEditorScreen(viewModel: EditorViewModel, onBack: () -> Unit) {
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Box(Modifier.fillMaxWidth().height(3.dp).background(ClipperColors.Coral))
-                        Box(Modifier.size(width = 72.dp, height = 8.dp).clip(RoundedCornerShape(50)).background(Color.White))
+                        Box(
+                            modifier = Modifier.size(width = 88.dp, height = 16.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xCC202027))
+                                .border(1.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(50)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                Modifier.size(width = 48.dp, height = 4.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color.White)
+                            )
+                        }
                     }
                 }
                 if (mainPlayerError != null) Text("Ошибка сериала: $mainPlayerError", color = ClipperColors.Coral, style = MaterialTheme.typography.bodySmall)
