@@ -1,9 +1,8 @@
 package com.example.engine
 
 import android.content.Context
-import com.example.data.ClipRequest\nimport com.example.data.CropRegion
+import com.example.data.ClipRequest
 import com.example.data.FrameLayoutMode
-import com.example.data.WebcamCorner
 import com.example.logging.AppLogger
 import com.example.logging.LogTag
 import java.io.BufferedReader
